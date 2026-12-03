@@ -206,8 +206,6 @@ public sealed class GunsmithReloadCleanupTests
         Assert.Null(GetStaticField(typeof(GunsmithQuickDrag), "pendingQuickDrag"));
         Assert.Null(GetStaticField(typeof(GunsmithQuickDrag), "pendingNativeQuickDragDropClearItem"));
 
-        Type quickOverlayType = typeof(GunsmithGui).GetNestedType("QuickOverlayFrame", BindingFlags.NonPublic)!;
-        Assert.Null(GetStaticField(quickOverlayType, "lineTexture"));
     }
 
     [Fact]

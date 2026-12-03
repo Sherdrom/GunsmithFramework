@@ -24,19 +24,10 @@ namespace GunsmithFramework
         }
     }
 
-    internal sealed class GunsmithSpriteState
-    {
-        public string Signature { get; init; } = string.Empty;
-        public Texture2D Texture { get; init; } = null!;
-        public Texture2D WorldTexture { get; init; } = null!;
-        public Texture2D InventoryTexture { get; init; } = null!;
-        public Sprite WorldSprite { get; init; } = null!;
-        public Sprite InventorySprite { get; init; } = null!;
-        public Rectangle ContentBounds { get; init; }
-        public IReadOnlyList<GunsmithLayer> Layers { get; init; } = Array.Empty<GunsmithLayer>();
-        public Vector2 CanvasOrigin { get; init; }
-        public GunsmithWorldSettings WorldSettings { get; init; } = GunsmithWorldSettings.Default;
-    }
+    internal sealed record GunsmithSpriteState(
+        string Signature, Rectangle Canvas, Rectangle ContentBounds, ImmutableArray<GunsmithLayer> Layers,
+        Vector2 CanvasOrigin, GunsmithWorldSettings WorldSettings, GunsmithInventorySettings InventorySettings,
+        ContentPackage? Package);
 
     internal sealed record GunsmithInventorySettings(float Scale, float RotationDegrees, float Padding)
     {

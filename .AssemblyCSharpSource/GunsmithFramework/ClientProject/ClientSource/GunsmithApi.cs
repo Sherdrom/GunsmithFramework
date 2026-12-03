@@ -5,18 +5,13 @@ namespace GunsmithFramework
         internal const string ReloadDepthBridgeHookName = "GunsmithFrameworkResolveAttachmentDepth";
 
         private static readonly ConcurrentDictionary<Item, GunsmithSpriteState> spriteStates = new();
-        private static readonly ConcurrentDictionary<string, Texture2D> textureCache = new(StringComparer.OrdinalIgnoreCase);
-        private static readonly HashSet<string> WeaponTags = new(StringComparer.OrdinalIgnoreCase);
-        private static GraphicsDevice? graphicsDevice;
-        private static SpriteBatch? spriteBatch;
+        private static readonly object stateLock = new();
+        private static readonly ConcurrentDictionary<Identifier, byte> WeaponTags = new();
+        public static bool IsReady { get; private set; }
 
-        public static bool IsReady => graphicsDevice != null && spriteBatch != null;
-        internal static bool HasAnySpriteState => !spriteStates.IsEmpty;
-
-        public static void Initialize(GraphicsDevice graphics)
+        public static void Initialize()
         {
-            graphicsDevice = graphics;
-            spriteBatch = new SpriteBatch(graphics);
+            lock (stateLock) { IsReady = true; }
         }
 
         public static void RegisterWeaponTags(string tagSpec)
@@ -25,139 +20,56 @@ namespace GunsmithFramework
             {
                 if (!string.IsNullOrWhiteSpace(rawTag))
                 {
-                    WeaponTags.Add(rawTag);
+                    WeaponTags.TryAdd(rawTag.ToIdentifier(), 0);
                 }
             }
         }
 
-        private static bool HasRegisteredWeaponTag(Item item)
-            => WeaponTags.Count > 0 && WeaponTags.Any(tag => item.HasTag(tag.ToIdentifier()));
+        internal static bool UsesWorldLayers(Item item, Sprite? active)
+            => active == item.Prefab.Sprite ||
+               (WeaponTags.Keys.Any(item.HasTag) && !item.Prefab.BrokenSprites.Any(broken => broken.Sprite == active));
 
         public static bool ApplyFromLua(Item item, string signature, string layerSpec, string inventorySpec, string worldSpec, string statsSpec, string managedItemSpec, int width, int height)
         {
-            if (!IsReady || item == null || item.Removed) { return false; }
-            if (string.IsNullOrWhiteSpace(signature)) { return false; }
-
-            GunsmithRuntimeState runtimeState = GunsmithRuntimeStates.CreateState(signature, statsSpec);
-            if (string.IsNullOrWhiteSpace(layerSpec))
+            if (item == null || string.IsNullOrWhiteSpace(signature)) { return false; }
+            lock (stateLock)
             {
-                RestoreVanillaSprite(item);
-                if (spriteStates.TryRemove(item, out GunsmithSpriteState? emptyState))
+                if (!IsReady || item.Removed) { return false; }
+                if (string.IsNullOrWhiteSpace(layerSpec))
                 {
-                    DisposeSpriteState(emptyState);
+                    spriteStates.TryRemove(item, out _);
                 }
-                SetRuntimeState(item, runtimeState);
+                else
+                {
+                    string key = BuildSpriteSignature(layerSpec, inventorySpec, worldSpec, width, height);
+                    if (!spriteStates.TryGetValue(item, out var state) || state.Signature != key)
+                    {
+                        var layers = ParseLayers(layerSpec);
+                        if (layers.IsEmpty) { return false; }
+                        Rectangle canvas = new(0, 0, Math.Max(width, 1), Math.Max(height, 1));
+                        spriteStates[item] = new GunsmithSpriteState(key, canvas,
+                            CalculateContentBounds(layers, canvas.Width, canvas.Height), layers,
+                            canvas.Size.ToVector2() * (item.Prefab.Sprite?.RelativeOrigin ?? new Vector2(0.5f)),
+                            ParseWorldSettings(worldSpec), ParseInventorySettings(inventorySpec), item.Prefab.ContentPackage);
+                    }
+                }
+                GunsmithRuntimeStates.Set(item, GunsmithRuntimeStates.CreateState(signature, statsSpec));
                 return true;
             }
-
-            string spriteSignature = BuildSpriteSignature(layerSpec, inventorySpec, worldSpec, width, height);
-            if (spriteStates.TryGetValue(item, out GunsmithSpriteState? existing) && existing.Signature == spriteSignature)
-            {
-                SetRuntimeState(item, runtimeState);
-                ApplyState(item, existing);
-                return true;
-            }
-
-            List<GunsmithLayer> layers = ParseLayers(layerSpec);
-            if (layers.Count == 0) { return false; }
-            GunsmithInventorySettings inventorySettings = ParseInventorySettings(inventorySpec);
-            GunsmithWorldSettings worldSettings = ParseWorldSettings(worldSpec);
-
-            bool shouldOwnWorldSprite = HasRegisteredWeaponTag(item);
-            bool shouldReplaceActiveSprite =
-                shouldOwnWorldSprite ||
-                ReferenceEquals(item.activeSprite, item.Prefab.Sprite) ||
-                (existing != null && ReferenceEquals(item.activeSprite, existing.WorldSprite));
-
-            Texture2D? texture = null;
-            Texture2D? worldTexture = null;
-            Texture2D? inventoryTexture = null;
-            Sprite? worldSprite = null;
-            Sprite? inventorySprite = null;
-            GunsmithSpriteState state;
-            try
-            {
-                texture = ComposeTexture(layers, Math.Max(width, 1), Math.Max(height, 1));
-                Rectangle contentBounds = CalculateContentBounds(layers, Math.Max(width, 1), Math.Max(height, 1));
-                Sprite? originalWorldSprite = item.Prefab.Sprite;
-                Vector2 canvasOrigin = originalWorldSprite != null
-                    ? new Vector2(texture.Width * originalWorldSprite.RelativeOrigin.X, texture.Height * originalWorldSprite.RelativeOrigin.Y)
-                    : new Vector2(texture.Width * 0.5f, texture.Height * 0.5f);
-                worldTexture = CreateWorldTexture(texture, contentBounds, worldSettings, canvasOrigin, out Vector2 worldOrigin);
-                inventoryTexture = CreateInventoryTexture(texture, contentBounds, inventorySettings);
-                worldSprite = CreateWorldSprite(originalWorldSprite, worldTexture, worldOrigin);
-                inventorySprite = CreateInventorySprite(item.Prefab.InventoryIcon ?? item.Prefab.Sprite, inventoryTexture);
-                if (worldSprite == null || inventorySprite == null)
-                {
-                    throw new InvalidOperationException($"Missing source sprites for '{item.Prefab.Identifier.Value}'.");
-                }
-
-                state = new GunsmithSpriteState
-                {
-                    Signature = spriteSignature,
-                    Texture = texture,
-                    WorldTexture = worldTexture,
-                    InventoryTexture = inventoryTexture,
-                    WorldSprite = worldSprite,
-                    InventorySprite = inventorySprite,
-                    ContentBounds = contentBounds,
-                    Layers = layers,
-                    CanvasOrigin = canvasOrigin,
-                    WorldSettings = worldSettings
-                };
-            }
-            catch (Exception ex)
-            {
-                if (worldSprite != null) { worldSprite.Remove(); } else { worldTexture?.Dispose(); }
-                if (inventorySprite != null) { inventorySprite.Remove(); } else { inventoryTexture?.Dispose(); }
-                texture?.Dispose();
-                LuaCsSetup.PrintCsMessage($"[GunsmithFramework] Failed to compose runtime texture: {ex.Message}");
-                return false;
-            }
-
-            spriteStates[item] = state;
-            SetRuntimeState(item, runtimeState);
-            ApplyState(item, state, shouldReplaceActiveSprite);
-
-            if (existing != null && ReferenceEquals(item.activeSprite, existing.WorldSprite))
-            {
-                LuaCsSetup.PrintCsMessage($"[GunsmithFramework] Failed to apply updated world sprite for '{item.Prefab.Identifier.Value}'.");
-            }
-
-            if (existing != null)
-            {
-                DisposeSpriteState(existing);
-            }
-
-            return true;
         }
 
         public static void ClearFromLua(Item item)
         {
-            if (item == null) { return; }
-            RemoveState(item);
-            RestoreVanillaSprite(item);
+            if (item != null) { RemoveState(item); }
         }
 
         internal static bool TryGetValidState(Item item, out GunsmithSpriteState state)
+            => spriteStates.TryGetValue(item, out state!);
+
+        internal static void ClearRoundSprites()
         {
-            if (spriteStates.TryGetValue(item, out state!) && IsStateUsable(state))
-            {
-                return true;
-            }
-
-            if (state != null)
-            {
-                ClearFromLua(item);
-            }
-            return false;
+            lock (stateLock) { spriteStates.Clear(); }
         }
-
-        private static void SetRuntimeState(Item item, GunsmithRuntimeState state)
-            => GunsmithRuntimeStates.Set(item, state);
-
-        private static void RemoveRuntimeState(Item item)
-            => GunsmithRuntimeStates.Remove(item);
 
         internal static bool TryCanvasPointToItemLocal(Item item, Vector2 canvasPoint, out Vector2 localPoint)
         {
@@ -204,7 +116,7 @@ namespace GunsmithFramework
         private static bool TryGetAttachmentDepthLocal(Item weaponItem, Item attachmentItem, out float depth)
         {
             depth = 0.0f;
-            if (!TryGetValidState(weaponItem, out GunsmithSpriteState state) || state.Layers.Count == 0)
+            if (!TryGetValidState(weaponItem, out GunsmithSpriteState state) || state.Layers.IsEmpty)
             {
                 return false;
             }
@@ -214,7 +126,8 @@ namespace GunsmithFramework
                 return false;
             }
 
-            float baseDepth = weaponItem.activeSprite?.Depth ?? weaponItem.Sprite?.Depth ?? attachmentItem.Sprite?.Depth ?? 0.0f;
+            Sprite? world = UsesWorldLayers(weaponItem, weaponItem.activeSprite) ? weaponItem.Prefab.Sprite : weaponItem.activeSprite;
+            float baseDepth = world?.Depth ?? attachmentItem.Sprite?.Depth ?? 0.0f;
             int minOrder = state.Layers[0].Order;
             int maxOrder = state.Layers[^1].Order;
             if (minOrder == maxOrder)
@@ -289,112 +202,44 @@ namespace GunsmithFramework
 
         internal static void RemoveState(Item item)
         {
-            RemoveRuntimeState(item);
+            ForgetItem(item);
+            ClearItemVisuals(item);
+        }
+
+        internal static void ForgetItem(Item item)
+        {
+            lock (stateLock)
+            {
+                spriteStates.TryRemove(item, out _);
+                GunsmithRuntimeStates.Remove(item);
+            }
+        }
+
+        internal static void ClearItemVisuals(Item item)
+        {
             GunsmithQuickSlotLayoutPatch.ClearLayouts(item);
             GunsmithQuickAttachmentBarrelTransforms.ClearTransforms(item);
             GunsmithQuickAttachmentTransformService.ClearItemState(item);
             GunsmithHiddenQuickSlotsPatch.ClearItemState(item);
             GunsmithQuickSlotLightPatch.ClearItemState(item);
-            if (spriteStates.TryRemove(item, out GunsmithSpriteState? state))
-            {
-                DisposeSpriteState(state);
-            }
-        }
-
-        private static void DisposeSpriteState(GunsmithSpriteState state)
-        {
-            state.WorldSprite.Remove();
-            state.InventorySprite.Remove();
-            if (!state.Texture.IsDisposed)
-            {
-                state.Texture.Dispose();
-            }
-        }
-
-        internal static void ApplyState(Item item, GunsmithSpriteState state, bool forceWorldSprite = false)
-        {
-            if (!IsStateUsable(state))
-            {
-                ClearFromLua(item);
-                return;
-            }
-
-            item.OverrideInventorySprite = state.InventorySprite;
-            if (HasRegisteredWeaponTag(item) || forceWorldSprite || ReferenceEquals(item.activeSprite, item.Prefab.Sprite))
-            {
-                item.activeSprite = state.WorldSprite;
-            }
-        }
-
-        internal static void EnsureSafeSprite(Item item)
-        {
-            if (spriteStates.TryGetValue(item, out GunsmithSpriteState? state) && !IsStateUsable(state))
-            {
-                ClearFromLua(item);
-            }
-        }
-
-        private static bool IsStateUsable(GunsmithSpriteState state)
-            => state.Texture != null && !state.Texture.IsDisposed &&
-               state.WorldTexture != null && !state.WorldTexture.IsDisposed &&
-               state.InventoryTexture != null && !state.InventoryTexture.IsDisposed;
-
-        private static void RestoreVanillaSprite(Item item)
-        {
-            item.OverrideInventorySprite = null;
-            item.activeSprite = item.Prefab.Sprite;
-            item.SetActiveSprite();
         }
 
         public static void Dispose()
         {
-            SpriteBatch? disposingSpriteBatch = spriteBatch;
-            spriteBatch = null;
-            graphicsDevice = null;
-
+            lock (stateLock)
+            {
+                IsReady = false;
+                spriteStates.Clear();
+            }
             GunsmithGui.Reset();
             GunsmithFabricatorClientPatch.Reset();
-
-            foreach (Item item in spriteStates.Keys)
-            {
-                try
-                {
-                    if (!item.Removed)
-                    {
-                        RestoreVanillaSprite(item);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    LuaCsSetup.PrintCsMessage($"[GunsmithFramework] Failed to restore a vanilla sprite during cleanup: {ex.Message}");
-                }
-
-                try
-                {
-                    RemoveState(item);
-                }
-                catch (Exception ex)
-                {
-                    LuaCsSetup.PrintCsMessage($"[GunsmithFramework] Failed to dispose a generated sprite during cleanup: {ex.Message}");
-                }
-            }
-
             GunsmithQuickSlotLightPatch.ClearAllState();
             GunsmithHiddenQuickSlotsPatch.Reset();
             GunsmithQuickSlotLayoutPatch.ClearAllLayouts();
             GunsmithQuickAttachmentTransformService.ClearAllState();
             WeaponTags.Clear();
 
-            foreach (Texture2D texture in textureCache.Values)
-            {
-                if (!texture.IsDisposed)
-                {
-                    texture.Dispose();
-                }
-            }
-            textureCache.Clear();
-
-            disposingSpriteBatch?.Dispose();
+            GunsmithLayerRenderer.ClearAssets();
         }
     }
 }

@@ -10,9 +10,9 @@ namespace GunsmithFramework
                 return;
             }
 
-            if (TryGetPartVisual(part, out Texture2D? texture, out Rectangle sourceRect))
+            if (!string.IsNullOrWhiteSpace(part.VisualTexturePath))
             {
-                _ = new GunsmithPartIcon(rectT, texture!, sourceRect, Color.White, fill);
+                _ = new GunsmithPartIcon(rectT, part, fill);
                 return;
             }
 
@@ -32,15 +32,16 @@ namespace GunsmithFramework
 
             try
             {
-                string resolvedPath = GunsmithApi.ResolvePath(part.VisualTexturePath);
-                texture = GunsmithApi.GetTexture(resolvedPath);
+                var asset = GunsmithLayerRenderer.GetAsset(part.VisualTexturePath, PartPrefab(part)?.ContentPackage ?? activeItem?.Prefab.ContentPackage);
+                texture = asset.Texture;
+                if (texture == null) { return false; }
                 sourceRect = Rectangle.Intersect(part.VisualSourceRect, new Rectangle(0, 0, texture.Width, texture.Height));
                 if (sourceRect.Width <= 0 || sourceRect.Height <= 0)
                 {
                     return false;
                 }
 
-                string cacheKey = $"{resolvedPath}|{sourceRect.X},{sourceRect.Y},{sourceRect.Width},{sourceRect.Height}";
+                string cacheKey = $"{asset.FullPath}|{sourceRect.X},{sourceRect.Y},{sourceRect.Width},{sourceRect.Height}";
                 if (!partIconSourceCache.TryGetValue(cacheKey, out Rectangle trimmedRect))
                 {
                     trimmedRect = TrimTransparentBounds(texture, sourceRect);
@@ -61,8 +62,7 @@ namespace GunsmithFramework
 
         private static Rectangle TrimTransparentBounds(Texture2D texture, Rectangle rect)
         {
-            Color[] pixels = new Color[rect.Width * rect.Height];
-            texture.GetData(0, rect, pixels, 0, pixels.Length);
+            var opacity = GunsmithLayerOpacity.For(texture);
 
             int minX = rect.Width;
             int minY = rect.Height;
@@ -70,10 +70,9 @@ namespace GunsmithFramework
             int maxY = -1;
             for (int y = 0; y < rect.Height; y++)
             {
-                int rowOffset = y * rect.Width;
                 for (int x = 0; x < rect.Width; x++)
                 {
-                    if (pixels[rowOffset + x].A <= 8) { continue; }
+                    if (opacity.At(rect.X + x, rect.Y + y) <= 8) { continue; }
                     minX = Math.Min(minX, x);
                     minY = Math.Min(minY, y);
                     maxX = Math.Max(maxX, x);
@@ -148,7 +147,7 @@ namespace GunsmithFramework
             int height = Math.Max((int)Math.Ceiling((bounds.Height + padding * 2) / settings.Scale), 1);
 
             Rectangle sourceRect = new(x, y, width, height);
-            Rectangle textureRect = new(0, 0, state.Texture.Width, state.Texture.Height);
+            Rectangle textureRect = state.Canvas;
             Rectangle clipped = Rectangle.Intersect(sourceRect, textureRect);
             return clipped.Width > 0 && clipped.Height > 0 ? clipped : textureRect;
         }
@@ -156,20 +155,10 @@ namespace GunsmithFramework
         private static bool TryCreatePreviewGeometry(Rectangle rect, GunsmithSpriteState state, GunsmithPreviewSettings settings, out Rectangle sourceRect, out Rectangle destination, out float scale)
         {
             sourceRect = CreatePreviewSourceRect(state, settings);
-            return TryCreatePreviewGeometry(rect, state.Texture, sourceRect, out destination, out scale);
-        }
 
-        private static bool TryCreatePreviewGeometry(Rectangle rect, Texture2D texture, Rectangle sourceRect, out Rectangle destination, out float scale)
-        {
             destination = Rectangle.Empty;
             scale = 1.0f;
             if (sourceRect.Width <= 0 || sourceRect.Height <= 0 || rect.Width <= 0 || rect.Height <= 0)
-            {
-                return false;
-            }
-
-            sourceRect = Rectangle.Intersect(sourceRect, new Rectangle(0, 0, texture.Width, texture.Height));
-            if (sourceRect.Width <= 0 || sourceRect.Height <= 0)
             {
                 return false;
             }
@@ -201,21 +190,22 @@ namespace GunsmithFramework
                 }
 
                 base.Draw(spriteBatch);
-                Texture2D texture = state.Texture;
                 if (!TryCreatePreviewGeometry(Rect, state, settings, out Rectangle sourceRect, out Rectangle destination, out _))
                 {
                     return;
                 }
 
-                spriteBatch.Draw(texture, destination, sourceRect, Color.White);
+                GunsmithLayerRenderer.For(state, item)?.DrawPreview(spriteBatch, sourceRect, destination);
             }
         }
 
         private sealed class GunsmithPartIcon : GUIFrame
         {
             private readonly Sprite? sprite;
-            private readonly Texture2D? texture;
-            private readonly Rectangle sourceRect;
+            private readonly GunsmithGuiPart? part;
+            private Texture2D? texture;
+            private Rectangle sourceRect;
+            private bool requestedVisual;
             private readonly Color iconColor;
             private readonly float fill;
 
@@ -223,20 +213,16 @@ namespace GunsmithFramework
                 : base(rectT, style: null, color: Color.Transparent)
             {
                 this.sprite = sprite;
-                texture = null;
-                sourceRect = Rectangle.Empty;
                 iconColor = color;
                 this.fill = Math.Clamp(fill, 0.1f, 1.0f);
                 CanBeFocused = false;
             }
 
-            public GunsmithPartIcon(RectTransform rectT, Texture2D texture, Rectangle sourceRect, Color color, float fill)
+            public GunsmithPartIcon(RectTransform rectT, GunsmithGuiPart part, float fill)
                 : base(rectT, style: null, color: Color.Transparent)
             {
-                sprite = null;
-                this.texture = texture;
-                this.sourceRect = sourceRect;
-                iconColor = color;
+                this.part = part;
+                iconColor = Color.White;
                 this.fill = Math.Clamp(fill, 0.1f, 1.0f);
                 CanBeFocused = false;
             }
@@ -266,10 +252,12 @@ namespace GunsmithFramework
                     return;
                 }
 
-                if (texture == null || sourceRect.Width <= 0 || sourceRect.Height <= 0)
+                if (part != null && (!requestedVisual || texture?.IsDisposed == true))
                 {
-                    return;
+                    requestedVisual = true;
+                    TryGetPartVisual(part, out texture, out sourceRect);
                 }
+                if (texture == null) { return; }
 
                 float textureScale = Math.Min(Rect.Width / (float)sourceRect.Width, Rect.Height / (float)sourceRect.Height) * fill;
                 int width = Math.Max((int)Math.Round(sourceRect.Width * textureScale), 1);

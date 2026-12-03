@@ -701,7 +701,6 @@ namespace GunsmithFramework
             suppressQuickUninstallRelease = false;
             warnedQuickAnchorPaths.Clear();
             partIconSourceCache.Clear();
-            QuickOverlayFrame.DisposeLineTexture();
         }
 
         internal static void CloseWindow()
