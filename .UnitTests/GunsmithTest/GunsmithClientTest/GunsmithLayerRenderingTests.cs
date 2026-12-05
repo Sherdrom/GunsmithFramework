@@ -206,7 +206,7 @@ public sealed class GunsmithLayerRenderingTests : IDisposable
         var state = Apply(item) with {
             Layers = [new() { SourceRect = new(0, 0, 1, 1) }, new() { SourceRect = new(0, 0, 1, 1) }]
         };
-        var regions = GunsmithLayerOpacity.Build(state, [new(1, [bottom]), new(1, [top])]);
+        var regions = GunsmithLayerOpacity.Build(state, [Mask(bottom), Mask(top)]);
         var tint = new Color(200, 160, 130, (int)fade);
         float b = bottom / 255f, t = top / 255f, f = fade / 255f;
         float groupAlpha = b * (1 - t) + t;
@@ -229,6 +229,66 @@ public sealed class GunsmithLayerRenderingTests : IDisposable
         Assert.InRange(Math.Abs(groupAlpha * f - alpha), 0, 1 / 255f);
     }
 
+    [Theory]
+    [InlineData(0, 40)]
+    [InlineData(128, 55)]
+    [InlineData(255, 70)]
+    public void LinearFootprintFiltersVisibleTexelsAcrossTheJoint(int alpha, int expected)
+    {
+        var state = Apply(Weapon()) with {
+            ContentBounds = new(0, 0, 3, 2),
+            Layers = [new() { SourceRect = new(0, 0, 3, 2) },
+                new() { Offset = Vector2.UnitX, SourceRect = new(1, 0, 1, 2) }]
+        };
+        var body = new Color(40, 40, 40);
+        var top = alpha == 0 ? new Color(255, 255, 255, 0) : new Color(100, 100, 100, alpha);
+        Color[] row = [Color.White, top, new Color(255, 255, 255, 0)];
+        var filter = new GunsmithLayerFilter(state, new(new Point(3, 2), Vector2.Zero, Matrix.Identity), true, false,
+            [new(3, Enumerable.Repeat(body, 6).ToArray()), new(3, [..row, ..row])]);
+        var sample = filter.Sample(new Vector2(1f, 1f));
+        if (alpha == 0)
+        {
+            // All four contributors are original, adjacent body texels: the host samples this atlas directly.
+            Assert.Equal(1, sample.Layer);
+            Assert.Equal(Vector2.Zero, sample.Offset);
+        }
+        else
+        {
+            Assert.Equal(new Color(expected, expected, expected), sample.Color);
+        }
+    }
+
+    [Theory]
+    [InlineData(true, 50)]
+    [InlineData(false, 25)]
+    public void LinearFootprintDropsHiddenWhiteBeforeInterpolatingAlpha(bool preview, int red)
+    {
+        var state = Apply(Weapon()) with {
+            ContentBounds = new(0, 0, 2, 1),
+            Layers = [new() { SourceRect = new(0, 0, 2, 1) }]
+        };
+        var filter = new GunsmithLayerFilter(state, new(new Point(2, 1), Vector2.Zero, Matrix.Identity), preview, false,
+            [new(2, [new Color(200, 100, 40, 128), new Color(255, 255, 255, 0)])]);
+        var sample = filter.Sample(new Vector2(1, 0.5f));
+        Assert.Equal(red, sample.Color.R);
+        Assert.Equal(64, sample.Color.A);
+    }
+
+    [Fact]
+    public void DistantTexelsInALargeFrameRetainTheirOwnAtlasColors()
+    {
+        var state = Apply(Weapon()) with {
+            ContentBounds = new(0, 0, 200000, 1),
+            Layers = [new() { SourceRect = new(0, 0, 1, 1) },
+                new() { Offset = new Vector2(131072, 0), SourceRect = new(0, 0, 1, 1) }]
+        };
+        var filter = new GunsmithLayerFilter(state, new(state.ContentBounds.Size, Vector2.Zero, Matrix.Identity), true, false,
+            [new(1, [Color.Red]), new(1, [Color.Blue])]);
+        Assert.Equal(Color.Red, filter.Sample(new(0.5f, 0.5f)).Color);
+        Assert.Equal(Color.Blue, filter.Sample(new(131072.5f, 0.5f)).Color);
+        Assert.Equal(Color.Red, filter.Sample(new(0.5f, 0.5f)).Color);
+    }
+
     [Fact]
     public void HighlightFiltersTheSilhouetteAcrossLayersAndWrapsAtTheWorldFrame()
     {
@@ -239,7 +299,7 @@ public sealed class GunsmithLayerRenderingTests : IDisposable
                 new() { Offset = Vector2.UnitX, SourceRect = new(0, 0, 2, 1) }]
         };
         var frame = GunsmithLayerFrame.Create(state.ContentBounds, 1, 0, 0, Vector2.Zero, Vector2.Zero);
-        var highlight = new GunsmithHighlight(frame, state, [new(2, [255, 128]), new(2, [128, 0])]);
+        var highlight = new GunsmithHighlight(frame, state, [Mask(255, 128), Mask(128, 0)]);
         Assert.Equal(1f, highlight.Sample(new(0.5f, 0.5f)));
         Assert.Equal(192 / 255f, highlight.Sample(new(1.5f, 0.5f)), 5);
         Assert.Equal(96 / 255f, highlight.Sample(new(2, 0.5f)), 5);
@@ -255,13 +315,15 @@ public sealed class GunsmithLayerRenderingTests : IDisposable
         blocks[0] = 210; blocks[1] = 70;
         blocks[16] = 10; blocks[17] = 110;
         indices.CopyTo(blocks, 2); indices.CopyTo(blocks, 18);
-        byte[] alpha = new byte[8 * 3];
-        GunsmithLayerOpacity.DecodeDxt5(blocks, alpha, 8, 3);
+        var alpha = GunsmithLayerOpacity.DecodeDxt5(blocks, 8, 3).Select(p => p.A).ToArray();
         Assert.Equal(new byte[] {
             210, 70, 190, 170,  10, 110, 30, 50,
             150, 130, 110, 90,  70, 90, 0, 255,
             210, 70, 190, 170,  10, 110, 30, 50 }, alpha);
     }
+
+    private static GunsmithLayerOpacity Mask(params byte[] values)
+        => new(values.Length, values.Select(a => new Color(16, 16, 16, (int)a)).ToArray());
 
     private static bool Skip() => false;
     private static bool LoadOpacity(ref GunsmithLayerOpacity __result) { __result = opacity; return false; }
@@ -274,7 +336,7 @@ public sealed class GunsmithLayerRenderingTests : IDisposable
         AccessTools.Field(typeof(Texture2D), "height").SetValue(texture, 64);
         atlas = Empty<Sprite>();
         AccessTools.PropertySetter(typeof(Sprite), "texture").Invoke(atlas, [texture]);
-        opacity = new(64, Enumerable.Repeat((byte)255, 64 * 64).ToArray());
+        opacity = new(64, Enumerable.Repeat(Color.White, 64 * 64).ToArray());
         patches.Patch(AccessTools.Method(typeof(GunsmithLayerOpacity), "Read"),
             prefix: new HarmonyMethod(GetType(), nameof(LoadOpacity)));
         patches.Patch(AccessTools.Method(typeof(GunsmithLayerRenderer), "GetAsset"),

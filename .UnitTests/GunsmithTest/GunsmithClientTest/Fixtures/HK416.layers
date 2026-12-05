@@ -1,0 +1,10 @@
+receiver|deep_hk416_receiver_main|%DDA%/GunSmith/AR/Main/HK416.png|63,28,129,72|182.0,94.0|30|1.0
+receiver/upper_receiver|deep_hk416a5_upper_receiver|%DDA%/GunSmith/AR/UpperReceiver/HK416.png|8,5,161,43|180.0,84.0|35|1.0
+receiver/upper_receiver/barrel|deep_556_45_370mm_barrel|%DDA%/GunSmith/AR/Barrel/Barrel.png|5,76,222,23|306.0,93.0|30|1.0
+receiver/upper_receiver/barrel/gas_block|deep_mk12_gas_block|%DDA%/GunSmith/AR/GasBlock/GasBlock.png|3,25,23,17|418.0,96.0|35|1.0
+receiver/upper_receiver/handguard|deep_hk416_four_rail_handguard|%DDA%/GunSmith/AR/HandGuard/HK416.png|7,8,152,43|306.0,85.0|40|1.0
+receiver/upper_receiver/handguard/front_sight_mount|deep_ar15_front_sight|%DDA%/GunSmith/SharedParts/FrontSight/SharedFrontSight.png|10,6,27,22|425.0,67.0|40|1.0
+receiver/upper_receiver/rear_sight_mount|deep_ar15_rear_sight|%DDA%/GunSmith/SharedParts/RearSight/SharedRearSight.png|5,4,31,23|209.0,66.0|40|1.0
+receiver/pistol_grip|deep_miad_pistol_grip|%DDA%/GunSmith/SharedParts/PistolGrip/SharedGripAR.png|5,74,53,63|169.0,140.0|50|1.0
+receiver/stock_mount|deep_hket_buffer_tube|%DDA%/GunSmith/SharedParts/BufferTube/SharedBufferTube.png|12,5,102,22|87.0,99.0|30|1.0
+receiver/stock_mount/stock|deep_ctr_fde_stock|%DDA%/GunSmith/SharedParts/Stock/SharedStockAR.png|14,110,104,76|68.0,98.0|30|1.0

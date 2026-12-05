@@ -5,19 +5,22 @@ namespace GunsmithFramework;
 internal sealed class GunsmithLayerOpacity
 {
     private static readonly ConditionalWeakTable<Texture2D, GunsmithLayerOpacity> cache = new();
-    private readonly byte[] alpha;
+    private readonly Color[] pixels;
     private readonly int width;
     internal readonly bool HasPartialAlpha;
 
-    internal GunsmithLayerOpacity(int width, byte[] alpha)
+    internal GunsmithLayerOpacity(int width, Color[] pixels)
     {
         this.width = width;
-        this.alpha = alpha;
-        HasPartialAlpha = alpha.Any(a => a is > 0 and < 255);
+        this.pixels = pixels;
+        HasPartialAlpha = pixels.Any(p => p.A is > 0 and < 255);
     }
 
-    internal byte At(int x, int y)
-        => alpha[Math.Clamp(y, 0, alpha.Length / width - 1) * width + Math.Clamp(x, 0, width - 1)];
+    internal int Width => width;
+    internal int Index(int x, int y) => Math.Clamp(y, 0, pixels.Length / width - 1) * width + Math.Clamp(x, 0, width - 1);
+    internal Color Pixel(int index) => pixels[index];
+
+    internal byte At(int x, int y) => Pixel(Index(x, y)).A;
 
     internal static GunsmithLayerOpacity For(Texture2D texture) => cache.GetValue(texture, Read);
     internal static void Clear() => cache.Clear();
@@ -25,41 +28,27 @@ internal sealed class GunsmithLayerOpacity
     private static GunsmithLayerOpacity Read(Texture2D texture)
     {
         int w = texture.Width, h = texture.Height;
-        byte[] alpha = new byte[checked(w * h)];
         if (texture.Format == SurfaceFormat.Dxt5)
         {
-            // Barotrauma optionally uses BC3. Its first eight bytes encode sixteen alpha values.
             byte[] blocks = new byte[((w + 3) / 4) * ((h + 3) / 4) * 16];
             texture.GetData(blocks);
-            DecodeDxt5(blocks, alpha, w, h);
+            return new(w, DecodeDxt5(blocks, w, h));
         }
-        else
-        {
-            var pixels = new Color[alpha.Length];
-            texture.GetData(pixels);
-            for (int i = 0; i < alpha.Length; i++) { alpha[i] = pixels[i].A; }
-        }
-        return new(w, alpha);
+        var pixels = new Color[checked(w * h)];
+        texture.GetData(pixels);
+        return new(w, pixels);
     }
 
-    internal static void DecodeDxt5(byte[] blocks, byte[] alpha, int width, int height)
+    internal static Color[] DecodeDxt5(byte[] blocks, int width, int height)
     {
-        for (int y = 0; y < height; y++)
-        for (int x = 0; x < width; x++)
-        {
-            int block = (y / 4 * ((width + 3) / 4) + x / 4) * 16;
-            int bit = ((y % 4) * 4 + x % 4) * 3;
-            int index = (BitConverter.ToUInt16(blocks, block + 2 + bit / 8) >> (bit % 8)) & 7;
-            int a = blocks[block], b = blocks[block + 1];
-            alpha[y * width + x] = (byte)(index switch
-            {
-                0 => a, 1 => b,
-                _ when a > b => ((8 - index) * a + (index - 1) * b) / 7,
-                6 => 0, 7 => 255,
-                _ => ((6 - index) * a + (index - 1) * b) / 5
-            });
-        }
+        byte[] rgba = decodeBlocks(blocks, width, height);
+        return System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Color>(rgba).ToArray();
     }
+
+    // Use the same BC3 decoder as the game's MonoGame content reader.
+    private static readonly Func<byte[], int, int, byte[]> decodeBlocks =
+        AccessTools.Method(typeof(Texture2D).Assembly.GetType("Microsoft.Xna.Framework.Graphics.DxtUtil"),
+            "DecompressDxt5", [typeof(byte[]), typeof(int), typeof(int)]).CreateDelegate<Func<byte[], int, int, byte[]>>();
 
     internal readonly record struct Region(Rectangle Bounds, float Transmission, float Alpha)
     {

@@ -48,6 +48,9 @@ internal sealed class GunsmithLayerRenderer
     private List<GunsmithLayerOpacity.Region>[]? coverage;
     private bool partialAlpha;
     private int maskVersion;
+    private readonly Dictionary<(GunsmithLayerFrame Frame, bool Preview, bool Wrap), GunsmithLayerFilter> filters = new();
+    private static readonly AccessTools.FieldRef<SpriteBatch, SamplerState> batchSampler =
+        AccessTools.FieldRefAccess<SpriteBatch, SamplerState>("_samplerState");
     internal readonly Sprite World, Inventory;
 
     private GunsmithLayerRenderer(GunsmithSpriteState state, ItemPrefab prefab)
@@ -163,6 +166,7 @@ internal sealed class GunsmithLayerRenderer
         {
             var placement = GunsmithLayerFrame.Place(frame.Size, pos + offset, origin, scale, rotation + rotate, spriteEffect);
             if (DrawHighlight(spriteBatch, placement, frame.Size, depth ?? Depth)) { return; }
+            if (renderer.DrawFiltered(spriteBatch, frame, new Rectangle(Point.Zero, frame.Size), placement, color, depth ?? Depth)) { return; }
             renderer.Draw(spriteBatch, renderer.state.ContentBounds, frame.CanvasToFrame * placement, color, depth ?? Depth);
         }
 
@@ -198,6 +202,7 @@ internal sealed class GunsmithLayerRenderer
                 if (flipY) { start.Y = target.Y - start.Y - slice.Y * scale.Y; }
                 var placement = GunsmithLayerFrame.Place(slice, start, Vector2.Zero, scale, 0, effects) * orient;
                 if (DrawHighlight(batch, placement, slice, depth)) { continue; }
+                if (renderer.DrawFiltered(batch, frame, new Rectangle(Point.Zero, slice), placement, color, depth)) { continue; }
                 renderer.Draw(batch, renderer.state.ContentBounds, frame.CanvasToFrame * placement, color, depth,
                     slice == frame.Size ? null : new Rectangle(Point.Zero, slice), frame.CanvasToFrame);
             }
@@ -209,7 +214,26 @@ internal sealed class GunsmithLayerRenderer
         var transform = Matrix.CreateTranslation(-source.X, -source.Y, 0)
             * Matrix.CreateScale(destination.Width / (float)source.Width, destination.Height / (float)source.Height, 1)
             * Matrix.CreateTranslation(destination.X, destination.Y, 0);
+        if (DrawFiltered(batch, new(state.Canvas.Size, Vector2.Zero, Matrix.Identity), source, transform, Color.White, 0, preview: true)) { return; }
         Draw(batch, source, transform, Color.White, 0, preview: true);
+    }
+
+    private bool DrawFiltered(ISpriteBatch batch, GunsmithLayerFrame frame, Rectangle crop, Matrix placement,
+        Color tint, float depth, bool preview = false)
+    {
+        if (batch is not SpriteBatch host) { return false; }
+        var sampler = batchSampler(host);
+        if (sampler.Filter == TextureFilter.Point) { return false; }
+        if (tint.A == 0) { return true; }
+        RefreshMasks();
+        bool wrap = sampler.AddressU == TextureAddressMode.Wrap && sampler.AddressV == TextureAddressMode.Wrap;
+        var key = (frame, preview, wrap);
+        if (!filters.TryGetValue(key, out var filter))
+        {
+            filters.Add(key, filter = new GunsmithLayerFilter(state, frame, preview, wrap, masks));
+        }
+        filter.Draw(host, sampledTextures, crop, placement, tint, depth);
+        return true;
     }
 
     private void RefreshMasks()
@@ -227,6 +251,7 @@ internal sealed class GunsmithLayerRenderer
         {
             partialAlpha = masks.Any(mask => mask.HasPartialAlpha);
             coverage = null;
+            filters.Clear();
             maskVersion++;
         }
     }
@@ -285,7 +310,7 @@ internal sealed class GunsmithLayerRenderer
     }
 
     // Only the last row/column of a resized static item can cut through a rotated part.
-    private static void DrawClippedTile(ISpriteBatch batch, Texture2D texture, VertexPositionColorTexture[] quad,
+    internal static void DrawClippedTile(ISpriteBatch batch, Texture2D texture, VertexPositionColorTexture[] quad,
         float depth, Rectangle clip, Matrix toTile)
     {
         Span<VertexPositionColorTexture> polygon = stackalloc VertexPositionColorTexture[8];
