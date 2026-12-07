@@ -16,7 +16,7 @@ namespace GunsmithFramework
 
         partial void OnLoadCompletedPlatform()
         {
-            GunsmithApi.Initialize(GameMain.GraphicsDeviceManager.GraphicsDevice);
+            GunsmithApi.Initialize();
             if (LuaCsSetup.Instance?.Hook is Barotrauma.LuaCs.Compatibility.ILuaCsHook hook)
             {
                 GunsmithApi.RegisterLuaHooks(hook);

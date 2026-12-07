@@ -2,7 +2,7 @@ namespace GunsmithFramework
 {
     public static partial class GunsmithApi
     {
-        private static List<GunsmithLayer> ParseLayers(string layerSpec)
+        private static ImmutableArray<GunsmithLayer> ParseLayers(string layerSpec)
         {
             List<GunsmithLayer> layers = new();
             foreach (string layerText in layerSpec.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -16,11 +16,11 @@ namespace GunsmithFramework
                 int orderIndex = hasItemIdentifier ? 6 : 5;
                 int scaleIndex = hasItemIdentifier ? 7 : 6;
 
-                if (!TryParseRectangle(parts[sourceRectIndex], out Rectangle sourceRect)) { continue; }
+                if (!TryParseRectangle(parts[sourceRectIndex], out Rectangle sourceRect) || sourceRect.Width <= 0 || sourceRect.Height <= 0) { continue; }
                 if (!TryParseVector2(parts[offsetIndex], out Vector2 offset)) { continue; }
                 if (!int.TryParse(parts[orderIndex], out int order)) { order = 0; }
                 float scale = 1.0f;
-                if (!float.TryParse(parts[scaleIndex], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out scale) || scale <= 0)
+                if (!float.TryParse(parts[scaleIndex], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out scale) || !float.IsFinite(scale) || scale <= 0)
                 {
                     scale = 1.0f;
                 }
@@ -30,7 +30,7 @@ namespace GunsmithFramework
                     SlotPath = parts[0],
                     PartId = parts[1],
                     ItemIdentifier = hasItemIdentifier ? parts[2] : string.Empty,
-                    TexturePath = ResolvePath(parts[texturePathIndex]),
+                    TexturePath = parts[texturePathIndex],
                     SourceRect = sourceRect,
                     Offset = offset,
                     Scale = scale,
@@ -38,7 +38,7 @@ namespace GunsmithFramework
                 });
             }
 
-            return layers.OrderBy(layer => layer.Order).ToList();
+            return layers.OrderBy(layer => layer.Order).ToImmutableArray();
         }
 
         private static Rectangle CalculateContentBounds(IReadOnlyList<GunsmithLayer> layers, int canvasWidth, int canvasHeight)
@@ -59,119 +59,6 @@ namespace GunsmithFramework
             return clipped.Width > 0 && clipped.Height > 0 ? clipped : canvas;
         }
 
-        private static Texture2D ComposeTexture(IReadOnlyList<GunsmithLayer> layers, int width, int height)
-            => RenderTexture(width, height, batch =>
-            {
-                foreach (GunsmithLayer layer in layers)
-                {
-                    Texture2D texture = GetTexture(layer.TexturePath);
-                    batch.Draw(texture, layer.Offset, layer.SourceRect, Color.White, 0.0f, Vector2.Zero, layer.Scale, SpriteEffects.None, 0.0f);
-                }
-            });
-
-        private static Texture2D RenderTexture(int width, int height, Action<SpriteBatch> draw)
-        {
-            GraphicsDevice graphics = graphicsDevice!;
-            SpriteBatch batch = spriteBatch!;
-            RenderTargetBinding[] previousTargets = graphics.GetRenderTargets();
-            RenderTarget2D target = new(graphics, width, height, false, SurfaceFormat.Color, DepthFormat.None);
-            try
-            {
-                try
-                {
-                    graphics.SetRenderTarget(target);
-                    graphics.Clear(Color.Transparent);
-                    batch.Begin(SpriteSortMode.Deferred, null, SamplerState.PointClamp, null, null);
-                    try
-                    {
-                        draw(batch);
-                    }
-                    finally
-                    {
-                        batch.End();
-                    }
-                }
-                finally
-                {
-                    graphics.SetRenderTargets(previousTargets);
-                }
-                return target;
-            }
-            catch
-            {
-                target.Dispose();
-                throw;
-            }
-        }
-
-        private static Texture2D CreateInventoryTexture(Texture2D texture, Rectangle contentBounds, GunsmithInventorySettings settings)
-        {
-            float scale = Math.Max(settings.Scale, 0.01f);
-            float rotation = MathHelper.ToRadians(settings.RotationDegrees);
-            float padding = Math.Max(settings.Padding, 0.0f);
-
-            Rectangle sourceRect = Rectangle.Intersect(contentBounds, new Rectangle(0, 0, texture.Width, texture.Height));
-            if (sourceRect.Width <= 0 || sourceRect.Height <= 0)
-            {
-                sourceRect = CreateComposedSourceRect(texture);
-            }
-
-            float scaledWidth = sourceRect.Width * scale;
-            float scaledHeight = sourceRect.Height * scale;
-            float cos = Math.Abs(MathF.Cos(rotation));
-            float sin = Math.Abs(MathF.Sin(rotation));
-            int targetWidth = Math.Max((int)Math.Ceiling(scaledWidth * cos + scaledHeight * sin + padding * 2.0f), 1);
-            int targetHeight = Math.Max((int)Math.Ceiling(scaledWidth * sin + scaledHeight * cos + padding * 2.0f), 1);
-
-            return RenderTexture(targetWidth, targetHeight, batch => batch.Draw(
-                texture,
-                new Vector2(targetWidth * 0.5f, targetHeight * 0.5f),
-                sourceRect,
-                Color.White,
-                rotation,
-                new Vector2(sourceRect.Width * 0.5f, sourceRect.Height * 0.5f),
-                scale,
-                SpriteEffects.None,
-                0.0f));
-        }
-
-        private static Texture2D CreateWorldTexture(Texture2D texture, Rectangle contentBounds, GunsmithWorldSettings settings, Vector2 canvasOrigin, out Vector2 worldOrigin)
-        {
-            float scale = Math.Max(settings.Scale, 0.01f);
-            float rotation = MathHelper.ToRadians(settings.RotationDegrees);
-            float padding = Math.Max(settings.Padding, 0.0f);
-            Vector2 offset = settings.Offset;
-
-            Rectangle sourceRect = Rectangle.Intersect(contentBounds, new Rectangle(0, 0, texture.Width, texture.Height));
-            if (sourceRect.Width <= 0 || sourceRect.Height <= 0)
-            {
-                sourceRect = CreateComposedSourceRect(texture);
-            }
-
-            float scaledWidth = sourceRect.Width * scale;
-            float scaledHeight = sourceRect.Height * scale;
-            float cos = Math.Abs(MathF.Cos(rotation));
-            float sin = Math.Abs(MathF.Sin(rotation));
-            int targetWidth = Math.Max((int)Math.Ceiling(scaledWidth * cos + scaledHeight * sin + padding * 2.0f + Math.Abs(offset.X) * 2.0f), 1);
-            int targetHeight = Math.Max((int)Math.Ceiling(scaledWidth * sin + scaledHeight * cos + padding * 2.0f + Math.Abs(offset.Y) * 2.0f), 1);
-            Vector2 targetCenter = new(targetWidth * 0.5f, targetHeight * 0.5f);
-            Vector2 sourceOrigin = new(sourceRect.Width * 0.5f, sourceRect.Height * 0.5f);
-            Vector2 originInSource = canvasOrigin - new Vector2(sourceRect.X, sourceRect.Y);
-            Vector2 localOrigin = (originInSource - sourceOrigin) * scale;
-            worldOrigin = targetCenter + Rotate(localOrigin, rotation);
-
-            return RenderTexture(targetWidth, targetHeight, batch => batch.Draw(
-                texture,
-                targetCenter + offset,
-                sourceRect,
-                Color.White,
-                rotation,
-                sourceOrigin,
-                scale,
-                SpriteEffects.None,
-                0.0f));
-        }
-
         private static Vector2 Rotate(Vector2 value, float radians)
         {
             float cos = MathF.Cos(radians);
@@ -181,58 +68,6 @@ namespace GunsmithFramework
                 value.X * sin + value.Y * cos);
         }
 
-        internal static Texture2D GetTexture(string path)
-        {
-            return textureCache.GetOrAdd(path, static p =>
-            {
-                using FileStream stream = File.OpenRead(p);
-                return Texture2D.FromStream(graphicsDevice!, stream);
-            });
-        }
-
-        private static Sprite? CreateWorldSprite(Sprite? original, Texture2D texture, Vector2 origin)
-        {
-            if (original == null) { return null; }
-
-            Rectangle sourceRect = CreateComposedSourceRect(texture);
-            Sprite clone = new(texture, sourceRect, original.offset, original.rotation)
-            {
-                size = original.size,
-                effects = original.effects,
-                SourceRect = sourceRect,
-                Origin = origin,
-                RelativeOrigin = new Vector2(origin.X / sourceRect.Width, origin.Y / sourceRect.Height),
-                RelativeSize = Vector2.One,
-                Depth = original.Depth,
-                SourceElement = original.SourceElement,
-                EntityIdentifier = original.EntityIdentifier
-            };
-            return clone;
-        }
-
-        private static Sprite? CreateInventorySprite(Sprite? original, Texture2D texture)
-        {
-            if (original == null) { return null; }
-
-            Rectangle sourceRect = CreateComposedSourceRect(texture);
-            Sprite clone = new(texture, sourceRect, original.offset, original.rotation)
-            {
-                size = original.size,
-                effects = original.effects,
-                SourceRect = sourceRect,
-                Origin = new Vector2(sourceRect.Width * 0.5f, sourceRect.Height * 0.5f),
-                RelativeOrigin = new Vector2(0.5f, 0.5f),
-                RelativeSize = Vector2.One,
-                Depth = original.Depth,
-                SourceElement = original.SourceElement,
-                EntityIdentifier = original.EntityIdentifier
-            };
-            return clone;
-        }
-
-        private static Rectangle CreateComposedSourceRect(Texture2D texture)
-            => new(0, 0, Math.Max(texture.Width, 1), Math.Max(texture.Height, 1));
-
         private static GunsmithInventorySettings ParseInventorySettings(string value)
         {
             GunsmithInventorySettings settings = GunsmithInventorySettings.Default;
@@ -241,7 +76,7 @@ namespace GunsmithFramework
             foreach (string entry in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
                 string[] parts = entry.Split('=', 2, StringSplitOptions.TrimEntries);
-                if (parts.Length != 2 || !float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float parsed))
+                if (parts.Length != 2 || !float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float parsed) || !float.IsFinite(parsed))
                 {
                     continue;
                 }
@@ -266,7 +101,7 @@ namespace GunsmithFramework
             foreach (string entry in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
                 string[] parts = entry.Split('=', 2, StringSplitOptions.TrimEntries);
-                if (parts.Length != 2 || !float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float parsed))
+                if (parts.Length != 2 || !float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float parsed) || !float.IsFinite(parsed))
                 {
                     continue;
                 }
@@ -288,16 +123,6 @@ namespace GunsmithFramework
         private static string BuildSpriteSignature(string layerSpec, string inventorySpec, string worldSpec, int width, int height)
             => string.Concat(layerSpec, "|inventory:", inventorySpec, "|world:", worldSpec, "|canvas:", width, "x", height);
 
-        internal static string ResolvePath(string path)
-        {
-            string resolved = path.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
-            if (GunsmithFramework.Package != null)
-            {
-                resolved = resolved.Replace("%ModDir%", GunsmithFramework.Package.Dir, StringComparison.OrdinalIgnoreCase);
-            }
-            return resolved;
-        }
-
         internal static bool TryParseRectangle(string value, out Rectangle rectangle)
         {
             rectangle = default;
@@ -318,6 +143,7 @@ namespace GunsmithFramework
             if (parts.Length != 2) { return false; }
             if (!float.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float x)) { return false; }
             if (!float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float y)) { return false; }
+            if (!float.IsFinite(x) || !float.IsFinite(y)) { return false; }
             vector = new Vector2(x, y);
             return true;
         }

@@ -268,13 +268,10 @@ namespace GunsmithFramework
                     return "<none>";
                 }
 
-                string activeSprite = ReferenceEquals(item.activeSprite, state.WorldSprite)
-                    ? "gunsmith"
-                    : ReferenceEquals(item.activeSprite, item.Prefab.Sprite) ? "prefab" : "other";
-                string inventorySprite = ReferenceEquals(item.OverrideInventorySprite, state.InventorySprite)
-                    ? "gunsmith"
-                    : item.OverrideInventorySprite == null ? "none" : "other";
-                return $"active={activeSprite};inventory={inventorySprite};layers=" +
+                string activeSprite = ReferenceEquals(item.activeSprite, item.Prefab.Sprite) ? "prefab" : "other";
+                string inventorySprite = item.OverrideInventorySprite == null ? "none" : "other";
+                string mode = UsesWorldLayers(item, item.activeSprite) ? "layers" : "native";
+                return $"active={activeSprite};inventory={inventorySprite};worldDraw={mode};assets={GunsmithLayerRenderer.AssetStatus(state)};layers=" +
                        string.Join(",", state.Layers.Select(layer => $"{layer.SlotPath}={layer.PartId}"));
             });
 

@@ -11,7 +11,6 @@ namespace GunsmithFramework
             private readonly List<GunsmithGuiSlot> slots;
             private readonly Dictionary<string, float> failedDropTimers = new(StringComparer.Ordinal);
             private Inventory.SlotReference? quickTooltipSlot;
-            private static Texture2D? lineTexture;
 
             public QuickOverlayFrame(RectTransform rectT, Item? item, GunsmithPreviewSettings settings, List<GunsmithGuiSlot> slots)
                 : base(rectT, style: null, color: Color.Transparent)
@@ -163,8 +162,8 @@ namespace GunsmithFramework
                     return;
                 }
 
-                spriteBatch.Draw(state.Texture, geometry.Destination, geometry.SourceRect, Color.White);
-                Texture2D line = GetLineTexture();
+                GunsmithLayerRenderer.For(state, item)?.DrawPreview(spriteBatch, geometry.SourceRect, geometry.Destination);
+                Texture2D line = GUI.WhiteTexture;
                 QuickSlotLayout? hoveredLayout = null;
 
                 foreach (QuickSlotLayout layout in BuildSlotLayouts(geometry))
@@ -224,7 +223,7 @@ namespace GunsmithFramework
                     return false;
                 }
 
-                sourceRect = Rectangle.Intersect(sourceRect, new Rectangle(0, 0, state.Texture.Width, state.Texture.Height));
+                sourceRect = Rectangle.Intersect(sourceRect, state.Canvas);
                 if (sourceRect.Width <= 0 || sourceRect.Height <= 0)
                 {
                     return false;
@@ -270,7 +269,7 @@ namespace GunsmithFramework
 
             private static Rectangle CreateQuickSourceRect(GunsmithSpriteState state, GunsmithPreviewSettings settings)
             {
-                Rectangle textureRect = new(0, 0, state.Texture.Width, state.Texture.Height);
+                Rectangle textureRect = state.Canvas;
                 int padding = (int)Math.Round(settings.Padding);
                 int x = -padding + (int)Math.Round(settings.Offset.X);
                 int y = -padding + (int)Math.Round(settings.Offset.Y);
@@ -407,7 +406,7 @@ namespace GunsmithFramework
                     : mouseOn && draggedItem != null
                         ? canAccept ? GUIStyle.Green : GUIStyle.Red
                         : layout.AnchorValid ? Color.LightGreen : Color.Yellow;
-                DrawSlotOutline(spriteBatch, GetLineTexture(), layout.Rect, outlineColor * 0.9f);
+                DrawSlotOutline(spriteBatch, GUI.WhiteTexture, layout.Rect, outlineColor * 0.9f);
 
                 if (mouseOn && draggedItem != null)
                 {
@@ -567,27 +566,6 @@ namespace GunsmithFramework
                 Vector2 size = font.MeasureString(label);
                 Vector2 position = new(slotRect.Center.X - size.X * 0.5f, slotRect.Y - size.Y - 3);
                 GUI.DrawString(spriteBatch, position, label, Color.LightYellow, Color.Black * 0.65f, 0, font);
-            }
-
-            private static Texture2D GetLineTexture()
-            {
-                if (lineTexture != null && !lineTexture.IsDisposed)
-                {
-                    return lineTexture;
-                }
-
-                lineTexture = new Texture2D(GameMain.GraphicsDeviceManager.GraphicsDevice, 1, 1);
-                lineTexture.SetData(new[] { Color.White });
-                return lineTexture;
-            }
-
-            public static void DisposeLineTexture()
-            {
-                if (lineTexture != null && !lineTexture.IsDisposed)
-                {
-                    lineTexture.Dispose();
-                }
-                lineTexture = null;
             }
 
             private readonly record struct QuickGeometry(Rectangle SourceRect, Rectangle Destination, float Scale);

@@ -716,7 +716,7 @@ namespace GunsmithFramework
                 {
                     continue;
                 }
-                Sprite? sprite = weapon.OverrideInventorySprite ?? weapon.Prefab.InventoryIcon ?? weapon.Sprite;
+                Sprite? sprite = GunsmithSpritePatch.InventorySprite(weapon) ?? weapon.Prefab.InventoryIcon ?? weapon.Sprite;
                 if (sprite == null) { continue; }
                 float size = 64 * GUI.Scale;
                 float scale = Math.Min(Math.Min(size / sprite.size.X, size / sprite.size.Y), 1.5f);

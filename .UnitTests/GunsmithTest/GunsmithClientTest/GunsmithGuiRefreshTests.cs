@@ -234,7 +234,8 @@ public sealed class GunsmithGuiRefreshTests : IDisposable
     private static T CreateGui<T>() where T : GUIComponent
     {
         T component = Uninitialized<T>();
-        component.RectTransform = new RectTransform(new Point(600, 400));
+        AccessTools.PropertySetter(typeof(GUIComponent), nameof(GUIComponent.RectTransform))
+            .Invoke(component, [new RectTransform(new Point(600, 400))]);
         return component;
     }
 
