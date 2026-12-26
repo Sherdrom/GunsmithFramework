@@ -3,5 +3,5 @@
   <entityname.gf_example_rifle>Gunsmith Example Rifle</entityname.gf_example_rifle>
   <example.gunsmith.path.receiver>Receiver</example.gunsmith.path.receiver>
   <example.gunsmith.path.top>Optic</example.gunsmith.path.top>
-  <example.gunsmith.part.receiver>Rifle receiver</example.gunsmith.part.receiver>
+  <example.gunsmith.part.example_receiver>Rifle receiver</example.gunsmith.part.example_receiver>
 </infotexts>

@@ -73,19 +73,19 @@ public sealed class GunsmithConfigTests
     {
         var xml = Example();
         var weapon = xml.Element("Weapon")!;
-        weapon.Element("Preview")!.Add(XElement.Parse("""<Offset x="0" y="1" />"""));
-        weapon.Add(XElement.Parse("""<Inventory><Offset x="-4" y="0" /></Inventory>"""));
-        weapon.Element("QuickSlotBinding")!.Add(XElement.Parse("""<Anchor x="2" y="3" />"""),
-            XElement.Parse("""<ItemPosOffset x="-4" y="5" />"""));
-        var original = GunsmithPackage.Parse(xml);
-        foreach (var node in xml.Descendants().Where(n => n.Attribute("x") != null).ToArray())
-        {
-            var name = node.Name.LocalName;
-            node.Parent!.SetAttributeValue(char.ToLowerInvariant(name[0]) + name[1..],
-                string.Join(",", node.Attributes().Select(a => a.Value)));
-            node.Remove();
-        }
+        weapon.Add(XElement.Parse("""<Preview offset="0,1" />"""), XElement.Parse("""<Inventory offset="-4,0" />"""),
+            XElement.Parse("""<World offset="2,-3" />"""));
+        weapon.Element("QuickSlotBinding")!.Add(new XAttribute("anchor", "2,3"), new XAttribute("itemPosOffset", "-4,5"));
         var compact = GunsmithPackage.Parse(xml);
+        foreach (var attr in xml.Descendants().Attributes().Where(a => a.Name.LocalName is
+            "socket" or "offset" or "source" or "attachPoint" or "anchor" or "itemPosOffset").ToArray())
+        {
+            var name = attr.Name.LocalName;
+            attr.Parent!.Add(new XElement(char.ToUpperInvariant(name[0]) + name[1..],
+                "xywh".Zip(attr.Value.Split(','), (key, value) => new XAttribute(key.ToString(), value))));
+            attr.Remove();
+        }
+        var original = GunsmithPackage.Parse(xml);
         Assert.Equal(JsonSerializer.Serialize(original), JsonSerializer.Serialize(compact));
     }
 
@@ -135,6 +135,7 @@ public sealed class GunsmithConfigTests
     {
         var catalog = new GunsmithCatalog([GunsmithPackage.Parse(Example())]);
         Assert.Empty(catalog.Errors());
+        Assert.Equal("example.gunsmith.part.example_receiver", catalog.Parts["example_receiver"].NameKey);
         var state = Assert.IsType<GunsmithSelection>(catalog.Create(Rifle));
         var quick = Assert.Single(state.QuickSlots());
         Assert.Equal((Slot, 2, "optic"), (quick.Path, quick.Slot, quick.Key));
@@ -267,7 +268,7 @@ public sealed class GunsmithConfigTests
     }
 
     [Theory]
-    [InlineData("Source", "w", "0")]
+    [InlineData("Visual", "source", "254,2,0,55")]
     [InlineData("Visual", "scale", "-1")]
     [InlineData("QuickSlotBinding", "slot", "256")]
     [InlineData("Mount", "path", "bad/path")]
