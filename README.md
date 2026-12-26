@@ -438,7 +438,9 @@ LocalMods/
 
 这里瞄具上缘超出画布 14 像素。要给上方多留 16 像素，把画布改为 `<Canvas w="200" h="71" />`，再把根部件的连接坐标改为 `socket="100,30"`。调整整枪位置时同步检查背包和手持效果。
 
-缩放图层时，`attachPoint` 乘以当前图层的 `scale`，子挂点的 `anchor` 乘以父图层的 `scale`。父部件使用 `relativeOffset` 时，从父锚点加该偏移，再加缩放后的子挂点偏移。父部件没有 `Visual` 时，直接把 `anchor` 加到父锚点上。可用 [Gunsmith Anchor Editor](GunsmithAnchorEditor/index.html) 拾取坐标，再手动填入 XML。
+缩放图层时，`attachPoint` 乘以当前图层的 `scale`，子挂点的 `anchor` 乘以父图层的 `scale`。父部件使用 `relativeOffset` 时，从父锚点加该偏移，再加缩放后的子挂点偏移。父部件没有 `Visual` 时，直接把 `anchor` 加到父锚点上。
+
+用浏览器打开 [Gunsmith Anchor Editor](GunsmithAnchorEditor/index.html)，选择 **读取 Mod 目录** 或 **导入 XML**，即可预览默认装配、拾取坐标并生成精简 XML 片段。右上角可切换简体中文和 English。编辑器只读源配置，生成的节点按[编辑器指南](GunsmithAnchorEditor/README.md#把-xml-片段放回配置)分别放回原文件。
 
 ## 快拆与真实容器
 

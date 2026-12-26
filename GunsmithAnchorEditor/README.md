@@ -1,235 +1,66 @@
-# GunSmith Anchor Editor 使用说明
+# Gunsmith Anchor Editor
 
-`GunSmith Anchor Editor` 是 GunSmith 的外部坐标生产工具，用于快速制作 `source / attachPoint / roots.receiver.socket / mount.anchor`。它是单文件 HTML 工具，不需要安装依赖，也不会读取或修改 Lua 配置文件。
+用浏览器打开 [index.html](index.html) 即可使用。编辑器是一个离线 HTML 文件，适合从贴图取点、预览默认装配和生成 [GunsmithFramework XML 片段](../README.md#坐标属性)。右上角可切换 **简体中文 / English**。浏览器允许本地存储时会记住语言，切换语言不会改动部件 ID、挂点路径、名称或坐标。
 
-打开方式：
+## 从已有 Mod 开始
 
-```text
-GunsmithAnchorEditor/index.html
-```
+1. 在 Edge 或 Chrome 中点击 **读取 Mod 目录**，选择包含 `filelist.xml` 的目录。例如 DDA 的根目录是 `Deep-Diving-Armory`。编辑器只读清单中注册的 `GunsmithConfig` 文件，并按贴图路径装载当前装配用到的图片。
+2. 默认显示第一把武器。选择 `Weapon · deep_hk416` 可以查看 HK416 的默认装配。选择 `Part · deep_ar15_handle_rear_sight` 再点 **载入** 可以单独编辑提把。载入会重新从所选配置建立预览，切换前请保存需要保留的工作。
+3. 在右侧部件列表选中部件，上方显示对应贴图，下方显示平台画布。眼睛按钮只控制预览可见性。
+4. 调整坐标后点 **生成 XML 片段**，按下文说明把需要更新的节点复制到源文件。**编辑器不会直接写回 Mod XML。**
 
-直接用浏览器打开即可。
+也可以用 **导入 XML** 同时选择多个以 `GunsmithConfig` 为根的文件。要看整枪，需一并选择平台、武器和相关部件文件。同一批文件中若没有武器，编辑器会展示第一个部件。缺失的子部件会列在状态提示中。单独选文件时浏览器可能隐藏所在目录，可用 **项目根目录** 补充贴图来源，或用 **导入精灵图** 手动选图。
 
-## 工具用途
+编辑器按 `Root.part`、`Mount.defaultPart` 和 `emptyPart` 构建预览。平台 `Canvas` 决定画布尺寸，多个根部件使用各自的 `socket`。单独预览部件时放在临时画布中心，不会为它生成武器根槽。物品兼容、跨包引用和实际游戏效果请在游戏中复核。
 
-这个工具主要解决四件事：
+## 取点
 
-- 从精灵图上框选 `visual.source`。
-- 在 source 内取 `visual.attachPoint`。
-- 在平台预览画布上取 `weapon.roots.receiver.socket`。
-- 在父配件上取子配件的 `mount.anchor`。
+| 目标 | 操作 | XML |
+| --- | --- | --- |
+| 裁切区域 | 在上图拖出矩形。拖动黄色控制点调整大小 | `Visual source="x,y,w,h"` |
+| 部件连接点 | 选 `attachPoint`，在上图点击部件接触父件的位置 | `Visual attachPoint="x,y"` |
+| 图层左上角偏移 | 将定位方式切换为 `relativeOffset`，输入偏移，或在上图拾取对应连接点 | `Visual relativeOffset="x,y"` |
+| 根坐标 | 选中这条分支上的部件，点 **取 socket**，在下图点击 | `Root socket="x,y"` |
+| 当前部件的安装位置 | 选 **父挂点** 和 **取 anchor**，在下图点击 | 父部件的 `Mount anchor="x,y"` |
+| 当前部件提供的挂点 | 在 **编辑挂点** 中选择路径，在下图点击。空挂点也可编辑 | 当前部件的 `Mount anchor="x,y"` |
 
-工具会在下方预览画布里按 GunSmith 当前坐标规则近似拼接整枪，帮助快速判断部件是否对齐。最终效果仍以游戏内 GunSmith 合成为准。
+坐标向右、向下为正。裁切框使用整数，宽高必须大于零。其余坐标支持负数、小数和零。切换定位方式会换算当前图层位置，导出时只保留一种定位属性。父件采用 `relativeOffset` 时，其子挂点从加上偏移后的原点计算。
 
-## 界面区域
+- 方向键或小键盘 8、2、4、6 微调当前模式的坐标，按住 Shift 每次移动 10。焦点在输入框或下拉框时先点击画布或模式按钮。
+- 鼠标滚轮以指针为中心缩放，中键拖动画布。选择 **移动视图** 后也可以用左键拖动。
+- **查看图片** 只切换上图。右侧 **图片** 修改部件绑定的贴图。浏览器只提供文件名时，请核对 `texture` 的完整路径，例如 `%ModDir%/GunSmith/AR/Main/HK416.png`。原版 `Content/…` 路径可原样保留，图片不在 Mod 内时需手动提供预览图。
+- 属性件或虚拟结构件可以取消勾选 **Visual**。没有图层的父件仍能提供挂点。图层使用自身的 `scale` 和 `order`，安装位置提供的 `visualOrder` 优先。
 
-左侧是项目与工具：
+## 把 XML 片段放回配置
 
-- `精灵图`：导入一张或多张 PNG/JPG 等图片。选择当前 GunSmith 项目内的图片时，工具会按文件名和文件大小匹配项目相对路径。
-- `查看图片`：切换上方 source 编辑画布显示的图片，不会修改部件 texture；框内右侧的 `×` 会从当前工程移除选中的导入图片，不会删除磁盘文件。
-- `保存工程`：如果工程是通过支持文件写入的浏览器打开的，会直接写回当前 JSON；否则按当前模式导出 JSON。
-- `导出相对路径 JSON`：选择新 JSON 位置保存当前工程，不写入图片 DataURL。
-- `导出内嵌图片 JSON`：选择新 JSON 位置保存当前工程，并把图片 DataURL 写入 JSON。
-- `打开工程 JSON`：继续之前的工具工程。
-- `项目根目录`：当浏览器隐藏 JSON 的真实路径导致图片未加载时，选择包含 `filelist.xml` 的 Mod 根目录，工具会按 JSON 内保存的相对路径重新读取图片。
-- `模式`：切换当前鼠标操作。
-- `缩放`：调整上方精灵图画布缩放。
-- `背景`：切换深色、白色、绿色背景。
-- `画布宽/高`：平台 canvas 尺寸，AR 当前通常是 `512 x 260`。
-- `root x/y`：当前 `roots.receiver.socket`。
-- `填入 M4 示例`：载入现有 M4 坐标示例，适合理解工具行为。
+**生成 XML 片段** 针对当前选中部件。输出可能含多个同级元素，分开放回下表所列位置即可。**复制 XML** 会根据最新字段重新生成。
 
-中间是两个画布：
+| 输出 | 放置位置 |
+| --- | --- |
+| `Canvas` | 对应的 `Platform` 下。画布没改时可跳过 |
+| `Root` | 对应的 `Weapon` 下，替换相同 `path` 的根节点 |
+| 独立的 `Mount` | 父部件下，替换同一路径的挂点 |
+| `Part` | 原部件所在文件的 `GunsmithConfig` 下，替换同一 ID 的部件 |
 
-- 上方画布：精灵图/source 编辑区。
-- 下方画布：当前武器拼接预览区。
+例如选中 DDA 的 `deep_ar15_handle_rear_sight`，在 **编辑挂点** 中选 `optic_mount`，修改锚点后生成片段。这个挂点在提把的 `Part` 内，修改时保留 `Quick` 和 `visualOrder`。如果调整的是提把本身在上机匣上的安装位置，应更新上机匣的 `rear_sight_mount`。
 
-右侧是部件与导出：
+- 从 XML 导入的部件保留 `Stats`、`Item`、`Quick`、`nameKey` 等原有内容。与当前文件 `Defaults` 相同的字段自动省略，沿用原文件的 `autoBindItems`、默认值和本地化设置。
+- 未改动的模板引用保留为 `UseMounts`。单独调整模板挂点时，导出的当前 `Part` 会将这组挂点展开，其他引用模板的部件不受影响。如果希望全部共用新坐标，直接把坐标改到原 `MountTemplate` 中。
+- 从空工程新建部件时，填写 ID、`type`、`provides`、父部件和 `path`。根部件的 `type` 应与根槽路径一致。未填 `provides` 时用类型作为初始标签。新挂点按子部件的类型、标签和 ID 生成 `partType`（有需要时）、`accepts` 和 `defaultPart`。请按实际需求核对这些值，并在原配置中完成物品绑定和快拆槽映射。
+- 这是坐标编辑工具。改 ID、移动部件或删除预览层后，请自行核对其他文件中的引用、已有挂点和默认装配。最后在游戏中执行 `GunsmithFrameworkValidate`，检查预览、背包和手持显示。
 
-- 上方列表：当前工程里的部件。
-- 表单：当前选中部件的字段。
-- 导出区：生成可粘贴到 Lua 配置里的片段。
+## 保存和重开工程
 
-## 右侧字段含义
+**保存工程** 保存编辑器 JSON。之前通过可写文件选择器打开的 JSON 会原位更新，其他情况选择保存位置或由浏览器下载。读取 Mod 或 XML 后会断开上个 JSON 的写入目标。
 
-基础字段：
+- **导出(相对路径)** 只保存贴图路径，文件较小。换电脑后选择对应 Mod 的项目根目录。
+- **导出(内嵌图片)** 将图片数据一并写入 JSON，方便移交。图片必须能正常读取。
+- **导入工程 JSON** 可继续编辑，包括旧工程的图层、取点和可见性。编辑器语言偏好独立保存。
 
-- `part id`：Lua part id，例如 `AR_barrel_std`。
-- `名称`：显示名。
-- `type`：配件类型，例如 `receiver / barrel / handguard`。
-- `texture`：当前部件使用的图片。只有修改这个字段才会改变该部件导出的 `visual.texture`。
-- `父部件`：当前部件挂在哪个父部件上；receiver 通常是 root。
-- `path`：父部件 mount path，例如 `barrel / handguard / top_rail`。
-- `order`：绘制顺序，越小越早绘制。
-- `scale`：单个配件图层缩放。
+## English quick start
 
-坐标字段：
+Open [index.html](index.html) in Edge or Chrome and choose **English** in the top-right corner. **Open mod folder** reads the XML files registered in `filelist.xml`. Alternatively, **Import XML** accepts multiple configuration files. Select a weapon or a part and click **Load**. Save your current project before switching targets.
 
-```text
-source 起点 x / y      -> visual.source.x / visual.source.y
-source 尺寸 w / h      -> visual.source.w / visual.source.h
-attachPoint x / y      -> visual.attachPoint.x / visual.attachPoint.y
-mount.anchor x / y     -> 当前部件挂到父部件时，父部件上的挂点
-```
+Crop sprites and pick attachment points on the top canvas. Pick root sockets and mount anchors on the lower canvas. **Edit anchor** selects either the incoming parent mount or a mount provided by the selected part. Use the arrow keys to nudge, Shift for larger steps, the wheel to zoom and the middle button to pan.
 
-注意：`mount.anchor` 是相对父配件 `attachPoint` 的坐标，不是原始图片绝对坐标。
-
-## 基本流程
-
-1. 打开 `index.html`。
-2. 导入精灵图。
-3. 可先点击 `填入 M4 示例` 学习现有配置。
-4. 新增或选择一个部件。
-5. 切换到 `框 source`，在上方精灵图画布框出该部件。
-6. 切换到 `取 attachPoint`，点击该部件的连接点。
-7. 如果当前部件是 receiver，切换到 `取 rootSocket`，在下方预览画布放置 receiver 根点。
-8. 如果当前部件是子部件，设置 `父部件`，切换到 `取 mount.anchor`，在下方预览画布点击父部件上的安装点。
-9. 观察下方预览，必要时微调。
-10. 点击 `生成 Lua 片段`。
-11. 将生成结果复制到对应 Lua 配置文件。
-
-## Source 框选与调整
-
-在 `框 source` 模式下：
-
-- 左键拖动空白处：新建 source 矩形。
-- 鼠标停在选中 source 的边缘：拖动单边调整宽/高。
-- 鼠标停在选中 source 的四角：斜向缩放矩形。
-- source 框上的黄色小方块就是可拖拽调整点。
-
-如果只需要移动 source 框本身，可以在 `框 source` 模式下用方向键微调 `source.x/y`。
-
-## 取点与微调
-
-取点模式：
-
-- `取 attachPoint`：上方精灵图画布点击，设置当前部件的 `attachPoint`。
-- `取 rootSocket`：下方预览画布点击，设置 `roots.receiver.socket`。
-- `取 mount.anchor`：下方预览画布点击，设置当前部件相对父部件的 `mount.anchor`。
-
-键盘微调：
-
-- 方向键：每次移动 1 像素。
-- 小键盘 `8 / 2 / 4 / 6`：同方向键。
-- 按住 `Shift`：每次移动 10 像素。
-
-微调对象取决于当前模式：
-
-- `框 source`：移动 `source.x/y`。
-- `取 attachPoint`：移动 `attachPoint.x/y`。
-- `取 rootSocket`：移动 `roots.receiver.socket.x/y`。
-- `取 mount.anchor`：移动 `mount.anchor.x/y`。
-
-当输入框、下拉框或导出文本框正在聚焦时，方向键不会触发微调，避免影响文本编辑。
-
-## 视图操作
-
-两个画布都支持：
-
-- 鼠标滚轮：以鼠标位置为中心缩放。
-- 鼠标中键拖动：移动视图。
-
-此外，切换到 `移动视图` 模式后，也可以用左键拖动画布。
-
-背景颜色：
-
-- `深色`：默认调参背景。
-- `白色`：检查深色素材边缘。
-- `绿色`：检查透明边缘和世界图抠图感。
-
-## 部件列表
-
-右侧部件列表用于维护当前工具工程里的拼接对象。
-
-- `新增部件`：创建一个新部件，默认父部件为当前选中部件。
-- `复制部件`：复制当前部件。
-- `删除部件`：删除当前部件；如果其他部件挂在它下面，会自动改回 root。
-- 点击部件列表项：切换当前选中部件。
-- 点击部件左侧眼睛按钮：显示或隐藏该部件在下方预览中的图层；隐藏状态会保存到工程 JSON。
-- 删除导入图片后，使用该图片的部件会自动切换到剩余的当前图片；如果没有剩余图片，部件会保留在无图片状态等待重新导入。
-
-建议制作 AR 枪时的顺序：
-
-1. receiver
-2. barrel
-3. handguard
-4. pistol_grip
-5. stock
-6. rails / optics / foregrip 等附件
-
-## 导出 Lua 片段
-
-点击 `生成 Lua 片段` 后，导出区会生成：
-
-- `weapon.roots`
-- 当前部件 `visual`
-- 当前部件的子挂点 `mounts`
-- 一个 receiver 风格的完整 part 示例
-
-工具不会自动填好 `accepts / provides / item.identifier`，这些仍需要按真实配置手动补齐。
-
-导出后通常放到这些文件：
-
-- 武器 roots：`Lua/Scripts/Gunsmith/Config/Weapons/.../<Weapon>.lua`
-- receiver：当前武器配置文件中，或独立武器部件文件。
-- AR 共享结构件：`Lua/Scripts/Gunsmith/Config/Parts/AR/Structural/`
-- 共享附件：`Lua/Scripts/Gunsmith/Config/Parts/Shared/`
-
-## 保存工程
-
-`保存工程` / `导出相对路径 JSON` / `导出内嵌图片 JSON` 会保存：
-
-- 当前导入的多张图片。相对路径导出只保存项目相对路径；内嵌图片导出会同时保存项目相对路径和 DataURL。
-- 当前部件列表。
-- source / attachPoint / anchor。
-- roots.receiver.socket。
-- canvas 尺寸。
-- 背景色。
-- 部件图层显示/隐藏状态。
-
-这个 JSON 只给工具继续编辑使用，不是 GunSmith 运行时配置。
-
-如果 JSON 里图片使用相对路径，路径按项目根目录计算。项目根目录以 `filelist.xml` 为标记：导入工程 JSON 时，工具会优先根据浏览器提供的 JSON 文件位置向上查找 `filelist.xml`，找到后再按相对路径读取图片。普通浏览器在单独选择文件时可能不会暴露 JSON 的真实父目录；这种情况下图片条目会保留但标记为未加载，点击 `项目根目录` 并选择包含 `filelist.xml` 的 Mod 根目录即可重新读取。
-导入新版内嵌图片 JSON 后，工具会直接读取其中的相对路径。兼容旧版内嵌 JSON 时，也会用图片名和 DataURL 解码后的字节大小反向匹配项目相对路径；匹配不到时，相对路径导出会只保留图片名。
-如果浏览器阻止从相对路径图片反读 DataURL，内嵌图片导出会请求选择一次项目根目录，并按相对路径读取图片文件。
-
-## 常见问题
-
-### 为什么工具里对齐了，游戏里还有一点偏差？
-
-工具预览是为了快速取点，最终仍要以游戏内 C# 合成为准。出现偏差时优先检查：
-
-- Lua 配置里的 `visual.scale` 是否和工具一致。
-- `visual.scale` 是否和工具中一致。
-- 复制 Lua 片段时是否贴到了正确部件。
-- 父部件是否和工具里选择的父部件一致。
-
-### mount.anchor 为什么是负数？
-
-这是正常的。`mount.anchor` 是从父配件 `attachPoint` 出发的相对坐标。向左或向上时就会是负数。
-
-### attachPoint 应该点哪里？
-
-点“这个配件贴到父配件的位置”。
-
-例如：
-
-- 枪管：枪管尾部。
-- 护木：护木后端。
-- 握把：握把顶部。
-- 枪托：枪托前端。
-- 瞄具：瞄具底部导轨接触点。
-
-### source 要不要包含透明边？
-
-可以包含少量透明边，但不要太大。透明边过大可能让取点和图标裁切更难判断。
-
-## 推荐检查清单
-
-导出并粘贴配置后：
-
-- 运行 `GunsmithFrameworkValidate`。
-- 检查 M4/HK416 默认外观没有被影响。
-- 检查新部件在 preview、inventory、world 中都没有明显裁切。
-- 替换父配件后，子挂点能正确跟随。
-- 进游戏做一次保存、退出、重载验证。
+**Generate XML** produces snippets for the selected part. Place `Canvas` in the platform, `Root` in the weapon and the incoming `Mount` in its parent part. Keep `Part` in its original file so its defaults and templates still apply. Editing a shared anchor expands that template for the selected part only. Mod files stay read-only. **Save project** stores an editor JSON file for later use.
