@@ -233,7 +233,7 @@ GunsmithFramework.RegisterPackage({
 | `localizationPrefix` | string | `id .. ".gunsmith"` 或自动推断 | 可选。用于默认路径和物品提示的文本键前缀（详见[第 4 节](#4-本地化配置)）。 |
 | `imports` | string array | `{}` | 可选。允许本包引用其他已注册包的 platform/part/weapon/preset。 |
 | `weaponTags` | string array | 从 XML tags 推断 | 注册为 Gunsmith 武器标签。 |
-| `partTags` | string array | 从 XML tags 推断 | 注入 Quick Slot 容器时允许放入的部件标签。 |
+| `partTags` | string array | 从 XML tags 推断 | 未指定覆盖规则且快拆槽无法推导出实体物品 ID 时使用的备用标签。 |
 | `override` | boolean | `false` | 为 `true` 时允许覆盖其他旧包的同名定义。XML 定义优先。 |
 
 在配置入口中可通过 `GunsmithFramework.CurrentPackage()` 获取当前包信息（如 `package.modDir`）。
@@ -327,7 +327,7 @@ GunsmithFramework.Config.weapons.my_rifle = {
 | `inventory` | table | 否 | 物品栏图标参数：`scale`（>0，默认 `1.0`）、`rotation`（度，默认 `0`）、`padding`（≥0，默认 `0`）。 |
 | `world` | table | 否 | 世界贴图参数：`scale`（>0，默认 `1.0`）、`rotation`（度，默认 `0`）、`padding`（≥0，默认 `0`）、`offset`（默认 `{0,0}`）。 |
 | `quickSlotBindings` | table | 否 | 将挂点的 `mount.quick.key` 绑定到武器 `ItemContainer` 槽位（从 `0` 开始）。每个绑定含 `slot`（必填，≥0 整数）、`itemPosOffset`（可选）、`rotation`（可选，默认 `0`）。 |
-| `quickSlotTags` | string array | 否 | 覆盖动态注入 Quick Slot 的 containable tags；省略时沿用所属 package 的 `partTags`。 |
+| `quickSlotTags` | string array | 否 | 手动覆盖该武器的快拆容器标签。省略时由框架按挂点和槽位推导实体物品 ID。 |
 | `localizationPrefix` | string | 否 | 可选。覆盖该武器属性提示的文本键前缀。 |
 
 <details>
@@ -546,7 +546,6 @@ parts.my_barrel = {
 
 **2. 在武器上绑定真实容器槽位**
 ```lua
-weapons.my_rifle.quickSlotTags = { "my_gunsmith_part" }
 weapons.my_rifle.quickSlotBindings = {
     muzzle = {
         slot = 1,                           -- 必填，非负整数；同一武器下不可重复
@@ -560,7 +559,7 @@ weapons.my_rifle.quickSlotBindings = {
 - `part.type` == `mount.partType`（或 `mount.path`）
 - `part.provides` 与 `mount.accepts` 有交集
 - `part.item.identifier` == XML `<Item identifier="...">`
-- XML Item 带有 `weapon.quickSlotTags` 或所属包 `partTags` 允许的 tag
+- 如果手动指定了 `weapon.quickSlotTags`，需确保 XML 物品带有相应标签。使用自动推导时无需额外标签。
 
 <details>
 <summary>进阶示例：多层嵌套路径的 Quick Slot（如 <code>receiver/stock_mount/stock</code>）</summary>
@@ -706,7 +705,7 @@ GunsmithFramework.CurrentPackage()         -- 在入口脚本中获取当前包�
 
 | 旧配置 | XML 写法 |
 | --- | --- |
-| 包级元数据 | `<GunsmithConfig id="..." imports="base,extra" weaponTags="..." partTags="..." localizationPrefix="..." override="false">`。XML 包请显式指定需要的标签 |
+| 包级元数据 | `<GunsmithConfig id="..." imports="base,extra" weaponTags="..." localizationPrefix="..." override="false">`。快拆槽默认按物品 ID 推导，无需填写 `partTags` |
 | `Config.platforms[id]` | `<Platform id="..." requiredSlots="barrel,stock">` 下放 `Canvas`、可重复的 `RootSlot` 和 `PathName`。使用相对必填路径时需要唯一的隐藏根槽 |
 | `Config.weapons[identifier]` | `<Weapon id="..." platform="..." requiresWorkbench="true" quickSlotTags="...">` 下放 `Root`、`Preview`、`Inventory`、`World`。显示参数用 `scale`、`rotation`、`padding` 和子元素 `Offset` |
 | `weapon.quickSlotBindings[key]` | `<QuickSlotBinding key="optic" slot="2" rotation="0"><ItemPosOffset x="0" y="0" /></QuickSlotBinding>`。槽位从 0 开始 |

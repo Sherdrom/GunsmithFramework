@@ -37,7 +37,8 @@ internal static partial class GunsmithRuntime
             var slots = weapon.QuickSlotBindings.Values.Concat(weapon.QuickSlots).Select(b => b.Slot).Distinct().ToArray();
             if (slots.Length == 0) { continue; }
             GunsmithQuickSlotCapacityPatch.RegisterQuickSlotCapacity(weapon.Id, slots.Max(),
-                string.Join(",", weapon.QuickSlotTags ?? weapon.Owner.PartTags));
+                string.Join(",", weapon.QuickSlotTags ?? weapon.Owner.PartTags),
+                weapon.QuickSlotTags is { Length: > 0 } ? null : Config.QuickSlotItems(weapon));
 #if CLIENT
             GunsmithHiddenQuickSlotsPatch.RegisterHiddenSlots(weapon.Id, string.Join(",", slots));
             foreach (var quick in state.QuickSlots())

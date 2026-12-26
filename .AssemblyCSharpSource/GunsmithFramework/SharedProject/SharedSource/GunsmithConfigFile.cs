@@ -77,7 +77,7 @@ internal sealed class GunsmithPackage
     internal sealed class Part : Definition
     {
         public string Type { get; init; } = "";
-        public string NameKey { get; init; } = "";
+        public string NameKey { get; set; } = null!;
         public float UiOrder { get; init; }
         public string[] Provides { get; init; } = [];
         public string[] Excludes { get; init; } = [];
@@ -103,6 +103,8 @@ internal sealed class GunsmithPackage
         NumberHandling = JsonNumberHandling.AllowReadingFromString
     };
 
+    private static bool Key(string? value) => !string.IsNullOrWhiteSpace(value) && value.IndexOfAny(['|', ';', ',', ':', '/', '~', '=']) < 0;
+
     internal static GunsmithPackage Read(JsonObject data, bool xml)
     {
         // MoonSharp has one empty table for both lists and maps.
@@ -113,7 +115,6 @@ internal sealed class GunsmithPackage
         {
             if (!valid) { throw new InvalidDataException($"Invalid Gunsmith definition: {context}"); }
         }
-        static bool Key(string? value) => !string.IsNullOrWhiteSpace(value) && value.IndexOfAny(['|', ';', ',', ':', '/', '~', '=']) < 0;
         package.IsXml = xml;
         Require(!string.IsNullOrWhiteSpace(package.Id), "package id");
         void Attach<T>(Dictionary<string,T> fields) where T : Definition
@@ -140,11 +141,13 @@ internal sealed class GunsmithPackage
             Require(Key(w.Platform) && w.Roots.Count > 0 && w.Roots.All(r => Key(r.Key) && Key(r.Value.Part) && r.Value.Socket.Finite) &&
                 w.QuickSlotBindings.Keys.All(Key) &&
                 w.QuickSlotBindings.Values.DistinctBy(b => b.Slot).Count() == w.QuickSlotBindings.Count &&
-                w.QuickSlotBindings.Values.Concat(w.QuickSlots).All(b => b.Slot is >= 0 and < 256 && b.ItemPosOffset.Finite && float.IsFinite(b.Rotation)) &&
+                w.QuickSlotBindings.Values.Concat(w.QuickSlots).All(b => b.Slot is >= 0 and < 256 && b.ItemPosOffset.Finite &&
+                    (!xml || b.Anchor?.Finite != false) && float.IsFinite(b.Rotation)) &&
                 new[] { w.World, w.Inventory, w.Preview }.All(d => float.IsFinite(d.Scale) && d.Scale > 0 && d.Offset.Finite && float.IsFinite(d.Rotation) && float.IsFinite(d.Padding) && d.Padding >= 0), w.Id);
         }
         foreach (var p in package.Parts.Values)
         {
+            if (xml) { p.NameKey ??= $"{p.Prefix}.part.{p.Id}"; }
             Require(Key(p.Type) && !string.IsNullOrWhiteSpace(p.NameKey) && p.Provides.Length > 0 &&
                 p.QuickAttachmentTransform?.MuzzleOutletOffset?.Finite != false &&
                 (p.Item == null || (p.Item.Virtual ? p.Identifier == null : Key(p.Identifier))) &&
@@ -194,7 +197,84 @@ internal sealed class GunsmithPackage
     internal static GunsmithPackage Parse(XElement root)
     {
         if (root.Name != "GunsmithConfig") { throw new InvalidDataException("Expected <GunsmithConfig>."); }
+        root = new XElement(root);
+        ExpandParts(root);
         return Read(ConvertElement(root), true);
+    }
+
+    private static void ExpandParts(XElement root)
+    {
+        var bind = root.Attribute("autoBindItems");
+        bool autoBind = bind != null && bool.Parse(bind.Value);
+        bind?.Remove();
+        var defaults = root.Element("Defaults");
+        var visual = defaults?.Element("Visual");
+        if (defaults != null)
+        {
+            if (root.Elements("Defaults").Skip(1).Any() || !string.IsNullOrWhiteSpace(defaults.Value) ||
+                defaults.Attributes().Any(a => a.Name.LocalName is not ("type" or "provides")) ||
+                defaults.Elements().Any(e => e != visual) || visual?.HasElements == true ||
+                visual?.Attributes().Any(a => a.Name.LocalName is not ("texture" or "order" or "scale")) == true)
+            {
+                throw new InvalidDataException("Expected one <Defaults type='...' provides='...'> with optional <Visual texture='...' order='...' scale='...'/>.");
+            }
+            defaults.Remove();
+        }
+        Dictionary<string, XElement> templates = [];
+        foreach (var template in root.Elements("MountTemplate").ToArray())
+        {
+            string id = (string?)template.Attribute("id") ?? "";
+            if (!Key(id) || template.Attributes().Count() != 1 || !string.IsNullOrWhiteSpace(template.Value) ||
+                !template.HasElements || template.Elements().Any(e => e.Name != "Mount") || !templates.TryAdd(id, template))
+            {
+                throw new InvalidDataException($"Invalid or duplicate <MountTemplate> '{id}'.");
+            }
+            template.Remove();
+        }
+        static void Inherit(XElement? target, XElement? source)
+        {
+            if (target == null || source == null) { return; }
+            foreach (var attribute in source.Attributes())
+            {
+                if (!target.Attributes().Any(a => a.Name.LocalName.Equals(attribute.Name.LocalName, StringComparison.OrdinalIgnoreCase)))
+                {
+                    target.Add(attribute);
+                }
+            }
+        }
+        foreach (var part in root.Elements("Part"))
+        {
+            Inherit(part, defaults);
+            Inherit(part.Element("Visual"), visual);
+            if (autoBind && part.Attribute("id") is { } id &&
+                !part.Elements().Any(e => e.Name.LocalName.Equals("Item", StringComparison.OrdinalIgnoreCase)))
+            {
+                part.Add(new XElement("Item", new XAttribute("identifier", id.Value)));
+            }
+            foreach (var use in part.Elements("UseMounts").ToArray())
+            {
+                string name = (string?)use.Attribute("template") ?? "";
+                if (use.Attributes().Count() != 1 || use.HasElements || !string.IsNullOrWhiteSpace(use.Value) ||
+                    !templates.TryGetValue(name, out var template))
+                {
+                    throw new InvalidDataException($"Invalid <UseMounts> or unknown template '{name}'.");
+                }
+                use.ReplaceWith(template.Elements());
+            }
+        }
+    }
+
+    private static JsonObject Coordinates(XElement element, string key, string value)
+    {
+        var fields = value.Split(',', StringSplitOptions.TrimEntries);
+        string child = char.ToUpperInvariant(key[0]) + key[1..];
+        if (fields.Length != (key == "source" ? 4 : 2) || fields.Any(string.IsNullOrEmpty) || element.Element(child) != null)
+        {
+            throw new InvalidDataException($"Invalid or duplicate coordinates for <{element.Name}> {key}.");
+        }
+        JsonObject point = new() { ["x"] = fields[0], ["y"] = fields[1] };
+        if (fields.Length == 4) { point["w"] = fields[2]; point["h"] = fields[3]; }
+        return point;
     }
 
     private static JsonObject ConvertElement(XElement element, string? skip = null, int depth = 0)
@@ -211,6 +291,12 @@ internal sealed class GunsmithPackage
             string value = attribute.Value.Trim();
             result.Add(key, key switch
             {
+                "source" or "attachPoint" or "relativeOffset" when element.Name == "Visual" => Coordinates(element, key, value),
+                "anchor" when element.Name == "Mount" || element.Name == "QuickSlotBinding" => Coordinates(element, key, value),
+                "itemPosOffset" when element.Name == "QuickSlotBinding" => Coordinates(element, key, value),
+                "socket" when element.Name == "Root" => Coordinates(element, key, value),
+                "offset" when element.Name.LocalName is "World" or "Preview" or "Inventory" => Coordinates(element, key, value),
+                "muzzleOutletOffset" when element.Name == "QuickAttachmentTransform" => Coordinates(element, key, value),
                 "imports" or "weaponTags" or "partTags" or "requiredSlots" or "quickSlotTags" or "provides" or
                 "groups" or "excludes" or "accepts" or "showWhenContained" => Strings(value),
                 "hidden" or "requiresWorkbench" or "virtual" or "override" => JsonValue.Create(bool.Parse(value)),
@@ -234,7 +320,10 @@ internal sealed class GunsmithPackage
                     (result[name + "s"] ??= new JsonArray()).AsArray().Add(Child());
                     break;
                 case "Root":
-                    if (child.Element("Socket") == null) { throw new InvalidDataException("<Root> requires <Socket>."); }
+                    if (child.Element("Socket") == null && child.Attribute("socket") == null)
+                    {
+                        throw new InvalidDataException("<Root> requires socket or <Socket>.");
+                    }
                     Map("Roots", Attr("path"), Child("path"));
                     break;
                 case "QuickSlotBinding":

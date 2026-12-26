@@ -14,7 +14,8 @@ internal sealed class GunsmithCatalog
     private readonly Dictionary<string, string[]> groups = [];
     private readonly List<string> errors = [];
     private readonly Dictionary<string, Part[]> partsByType;
-    private readonly Dictionary<Weapon, (Dictionary<string, string> Items, HashSet<Part> Parts)> recipes = [];
+    private sealed record ReachableParts(Dictionary<string, string> Items, HashSet<Part> Parts, Dictionary<int, string> QuickItems);
+    private readonly Dictionary<Weapon, ReachableParts> reachableByWeapon = [];
 
     internal GunsmithCatalog(IEnumerable<GunsmithPackage> packages)
     {
@@ -59,10 +60,14 @@ internal sealed class GunsmithCatalog
         return new GunsmithSelection(this, weapon, platform);
     }
 
-    internal Dictionary<string,string> Recipes(Weapon weapon)
+    internal Dictionary<string,string> Recipes(Weapon weapon) => Reachable(weapon).Items;
+    internal IReadOnlyDictionary<int, string> QuickSlotItems(Weapon weapon) => Reachable(weapon).QuickItems;
+
+    private ReachableParts Reachable(Weapon weapon)
     {
-        if (recipes.TryGetValue(weapon, out var cached)) { return cached.Items; }
+        if (reachableByWeapon.TryGetValue(weapon, out var cached)) { return cached; }
         Dictionary<string,string> result = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<int, SortedSet<string>> quickItems = [];
         HashSet<Part> visited = [];
         Queue<(Part Part, int Depth)> pending = new();
         foreach (var root in weapon.Roots.Values)
@@ -82,11 +87,20 @@ internal sealed class GunsmithCatalog
             foreach (var mount in part.Mounts)
             foreach (var child in Candidates(weapon, mount.Type))
             {
-                if (child.Provides.Intersect(mount.Accepts).Any()) { pending.Enqueue((child, entry.Depth + 1)); }
+                if (!child.Provides.Intersect(mount.Accepts).Any()) { continue; }
+                pending.Enqueue((child, entry.Depth + 1));
+                // A part can fit several rails. Record each binding before deduplicating the traversal.
+                if (mount.Quick is { } quick && weapon.QuickSlotBindings.TryGetValue(quick.Key, out var binding) &&
+                    child.Identifier is { Length: > 0 } identifier)
+                {
+                    if (!quickItems.TryGetValue(binding.Slot, out var ids))
+                        quickItems[binding.Slot] = ids = new(StringComparer.OrdinalIgnoreCase);
+                    ids.Add(identifier);
+                }
             }
         }
-        recipes[weapon] = (result, visited);
-        return result;
+        return reachableByWeapon[weapon] = new(result, visited,
+            quickItems.ToDictionary(pair => pair.Key, pair => string.Join(",", pair.Value)));
     }
 
     internal IEnumerable<string> Errors()
@@ -104,8 +118,7 @@ internal sealed class GunsmithCatalog
             {
                 if (!state.Platform.RootSlots.Any(r => r.Path == path)) { yield return $"{weapon.Id}: unknown root {path}."; }
             }
-            Recipes(weapon);
-            var reachable = recipes[weapon].Parts.SelectMany(p => p.Mounts).ToArray();
+            var reachable = Reachable(weapon).Parts.SelectMany(p => p.Mounts).ToArray();
             foreach (string key in weapon.QuickSlotBindings.Keys)
             {
                 if (!reachable.Any(m => m.Quick?.Key == key)) { yield return $"{weapon.Id}: unreachable quick key {key}."; }

@@ -9,6 +9,7 @@ GunsmithFramework 为 Barotrauma 的武器提供改装界面、部件装配、�
 - [启用框架与设置按键](#启用框架与设置按键)
 - [用一把步枪跑通 XML 接入](#用一把步枪跑通-xml-接入)
 - [配置包与跨包引用](#配置包与跨包引用)
+- [精简 XML 配置](#精简-xml-配置)
 - [平台与武器](#平台与武器)
 - [部件与挂点](#部件与挂点)
 - [嵌套装配与互斥](#嵌套装配与互斥)
@@ -171,17 +172,18 @@ LocalMods/
 | 根元素属性 | 默认值 | 用法 |
 | --- | --- | --- |
 | `id` | 必填 | 配置所属包的稳定标识。建议使用模组专属前缀 |
-| `localizationPrefix` | `包ID.gunsmith` | 用于生成默认路径文本键和查找物品属性提示 |
+| `localizationPrefix` | `包ID.gunsmith` | 用于生成默认部件名、路径名的文本键和查找物品属性提示 |
+| `autoBindItems` | `false` | 设为 `true` 后，本文件中省略 `Item` 的部件使用自身 ID 作为游戏物品 identifier |
 | `imports` | 空 | 允许本文件定义的武器引用其他包的定义。多个包 ID 用逗号分隔 |
 | `weaponTags` | 空 | 武器物品的原版标签，供客户端识别需要使用组合图层的武器外观 |
-| `partTags` | 空 | 为动态追加的快拆容器提供默认的原版物品标签 |
+| `partTags` | 空 | 兼容旧配置。仅在快拆槽无法推导出物品 ID 且没有手动覆盖时，作为容器标签兜底 |
 | `override` | `false` | 设为 `true` 时，允许当前文件覆盖先前载入的同类同 ID 定义。普通扩展包保持默认值 |
 
 例如，武器放在 `my_armory`，平台与部件分别由 `base_frames` 和 `shared_optics` 提供时，给**定义武器的文件**设置以下根元素属性。另在游戏清单中声明对这两个内容包的依赖，确保它们已启用。
 
 ```xml
 <GunsmithConfig id="my_armory" imports="base_frames,shared_optics"
-                 weaponTags="my_modular_weapon" partTags="my_attachment">
+                 weaponTags="my_modular_weapon">
   <!-- 在此放置 Weapon 等定义 -->
 </GunsmithConfig>
 ```
@@ -190,6 +192,65 @@ LocalMods/
 - 按示例书写元素名和属性名。布尔值用 `true`、`false`，小数用英文小数点，列表用逗号分隔。不要在数字里写百分号或单位。
 - 平台、武器、部件、预设 ID 以及单个路径段请使用字母、数字和下划线，避免 `|`、`;`、`,`、`:`、`/`、`~`、`=`。`__empty` 是保留值。斜杠用于连接路径段，组名可以用冒号加包前缀。
 - 没有使用的可选属性直接省略。拼错字段可能导致整个配置文件载入失败。
+
+## 精简 XML 配置
+
+完整写法和简写可以在同一个文件中使用。旧 XML 无需改动，旧 Lua 包仍可通过 [LuaCs 兼容入口](Docs/LegacyLua.md) 注册。以下省略规则只用于 XML。使用简写的扩展包需要新版框架，联机时请同时更新客户端和服务端。
+
+### 同系列部件共用默认值和挂点
+
+假设两种护木使用同一张贴图、同一种接口和相同的左导轨，可以把它们放在同一个配置文件里。下面的例子假设物品 XML 中已有 `my_short_guard` 和 `long_guard_item`，武器通过 `QuickSlotBinding` 绑定了 `left_rail`。
+
+```xml
+<GunsmithConfig id="my_armory" localizationPrefix="my.gunsmith" autoBindItems="true">
+  <Defaults type="handguard" provides="AR_handguard">
+    <Visual texture="%ModDir%/GunSmith/guards.png" order="40" />
+  </Defaults>
+
+  <MountTemplate id="rails">
+    <Mount path="left" partType="accessory" accepts="rail_accessory" anchor="72,0">
+      <Quick key="left_rail" />
+    </Mount>
+  </MountTemplate>
+
+  <Part id="my_short_guard">
+    <Visual source="7,8,152,43" attachPoint="1,22" />
+    <UseMounts template="rails" />
+    <Mount path="front" accepts="front_sight" anchor="132,-19" />
+  </Part>
+
+  <Part id="my_long_guard" nameKey="entityname.long_guard_item">
+    <Item identifier="long_guard_item" />
+    <Visual source="8,61,170,44" attachPoint="-1,23" order="42" />
+    <UseMounts template="rails" />
+    <Mount path="front" accepts="front_sight" anchor="150,-19" />
+  </Part>
+</GunsmithConfig>
+```
+
+- **名称**　短护木的文本键自动生成为 `my.gunsmith.part.my_short_guard`。仍需在语言文件中提供译文。长护木显式指定了完整的原版物品文本键。
+- **物品**　短护木省略的节点等价于 `<Item identifier="my_short_guard" />`。长护木保留异名映射。虚拟部件请显式写 `<Item virtual="true" />`。关闭或省略 `autoBindItems` 时，缺少 `Item` 的部件仍然没有物品绑定。这个开关不会创建物品或制造配方。
+- **默认值**　每份文件最多一个顶层 `Defaults`，可给 `Part` 提供 `type`、`provides`，也可给已有的 `Visual` 提供 `texture`、`order`、`scale`。逐字段补缺，显式值优先，列表整体替换。例中短护木绘制顺序为 40，长护木为 42。没有 `Visual` 的属性件不会凭空多出图层。
+- **挂点**　顶层 `MountTemplate` 的 ID 在文件内唯一，内容是一个或多个普通 `Mount`。可以先引用后定义。`UseMounts` 在引用位置按顺序展开，支持挂点下的 `Quick`。模板不能嵌套，展开后同一部件内的 `path` 不能重复。需要单独调整的挂点放在模板外，像例中的前准星一样。
+
+`Defaults`、`autoBindItems` 和挂点模板都只作用于当前文件。同包的其他 XML 也需要单独声明。模板 ID 不进入存档，提取模板时保持原有部件 ID 和挂点路径即可。
+
+### 坐标简写对照
+
+坐标使用英文逗号，允许负数和小数。裁切框需要四个整数，宽高必须大于零。同一字段只能选一种写法。不同字段可以混用简写和子节点。
+
+| 父节点 | 属性简写 | 等价子节点 |
+| --- | --- | --- |
+| `Root` | `socket="100,14"` | `<Socket x="100" y="14" />` |
+| `Visual` | `source="80,256,64,16"` | `<Source x="80" y="256" w="64" h="16" />` |
+| `Visual` | `attachPoint="32,14"` | `<AttachPoint x="32" y="14" />` |
+| `Visual` | `relativeOffset="-32,-14"` | `<RelativeOffset x="-32" y="-14" />` |
+| `Mount` | `anchor="72,0"` | `<Anchor x="72" y="0" />` |
+| `Preview`、`Inventory`、`World` | `offset="50,-7"` | `<Offset x="50" y="-7" />` |
+| `QuickSlotBinding` | `itemPosOffset="2,-1"` | `<ItemPosOffset x="2" y="-1" />` |
+| `QuickAttachmentTransform` | `muzzleOutletOffset="24,0"` | `<MuzzleOutletOffset x="24" y="0" />` |
+
+保留有实际含义的零值。`anchor="0,0"` 指定了连接点，省略锚点会使该路径缺少定位信息。`<Preview />` 表示零留白，省略整个节点时框架使用 12 像素留白。
 
 ## 平台与武器
 
@@ -203,7 +264,7 @@ LocalMods/
 | `Canvas` | 必填。`w`、`h` 是大于零的整数，单位是画布像素 |
 | `RootSlot` | 至少一个。每个 `path` 在平台内唯一。`hidden` 默认 `false`，设为 `true` 会隐藏根槽并把其直接子挂点提到首页 |
 | `requiredSlots` | 平台属性，可选。只能在恰有一个隐藏根槽时使用。写相对该根槽的路径，例如 `rail,rail/optic` |
-| `PathName` | 可重复。用 `path` 指定单个路径段，`nameKey` 填完整的本地化键 |
+| `PathName` | 默认使用 `平台前缀.path.路径段`。需要覆盖时为该路径段指定 `path` 和完整的 `nameKey`，可重复添加 |
 | `localizationPrefix` | 可覆盖平台默认路径名使用的包前缀 |
 
 所有根槽都是必需槽。可见的必需槽允许拆空，缺少必需部件时主武器无法开火。隐藏根槽无法在常规界面直接更换。只有想把某个子部件设为开火必需条件时，才把它加入 `requiredSlots`。
@@ -214,15 +275,9 @@ LocalMods/
 
 ```xml
 <Weapon id="gf_example_rifle" platform="example_platform" requiresWorkbench="true">
-  <Root path="receiver" part="example_receiver">
-    <Socket x="100" y="14" />
-  </Root>
-  <QuickSlotBinding key="optic" slot="2" rotation="0">
-    <ItemPosOffset x="2" y="-1" />
-  </QuickSlotBinding>
-  <Preview padding="12" scale="1"><Offset x="0" y="0" /></Preview>
+  <Root path="receiver" part="example_receiver" socket="100,14" />
+  <QuickSlotBinding key="optic" slot="2" itemPosOffset="2,-1" />
   <Inventory scale="0.8" rotation="30" padding="4" />
-  <World scale="1" rotation="0" padding="0"><Offset x="0" y="0" /></World>
 </Weapon>
 ```
 
@@ -230,11 +285,11 @@ LocalMods/
 | --- | --- |
 | `id`、`platform` | 分别填武器的 XML 物品 identifier 和平台 ID |
 | `Root.path`、`Root.part` | 选择平台根槽和默认根部件。根部件的 `type` 必须等于根槽 `path` |
-| `Root/Socket` | 必填。根部件在整枪画布上的连接坐标，填写 `x`、`y` |
+| `Root.socket` 或 `Root/Socket` | 必填。根部件在整枪画布上的连接坐标 |
 | `requiresWorkbench` | 默认 `false`。设为 `true` 后完整改装从加工台进入，仍可快拆 |
-| `Preview` | 调整改装窗口里的预览。支持 `scale`、`padding` 和子元素 `Offset`。省略整个节点时默认留白 12 |
-| `Inventory` | 调整背包图标，支持 `scale`、`rotation`、`padding` |
-| `World` | 调整手持和落地时的组合图，支持 `scale`、`rotation`、`padding` 和子元素 `Offset` |
+| `Preview` | 调整改装窗口里的预览。支持 `scale`、`padding` 和 `offset`。省略整个节点时默认留白 12 |
+| `Inventory` | 调整背包图标，支持 `scale`、`rotation`、`padding` 和 `offset` |
+| `World` | 调整手持和落地时的组合图，支持 `scale`、`rotation`、`padding` 和 `offset` |
 | `QuickSlotBinding`、`quickSlotTags` | 绑定容器索引，或为该武器指定可放入快拆槽的物品标签。详见 [快拆与真实容器](#快拆与真实容器) |
 | `localizationPrefix` | 覆盖这把武器的属性提示前缀 |
 
@@ -249,17 +304,17 @@ LocalMods/
 | 字段 | 必填情况 | 含义 |
 | --- | --- | --- |
 | `id` | 必填 | 全局部件 ID。一个真实物品可以对应不同的部件定义，建议为不同用途分配不同 ID |
-| `type` | 必填 | 根槽使用根路径名。子槽使用挂点的 `partType`，没有指定时使用挂点的 `path` |
-| `nameKey` | 必填 | 改装列表里的完整文本键，例如 `entityname.scope` |
-| `provides` | 必填 | 至少一个兼容标签。根部件也要声明，根槽安装时只匹配类型 |
-| `Item` | 视物品而定 | 真实件写 `<Item identifier="scope" />`，虚拟件写 `<Item virtual="true" />`。不要同时指定这两种身份 |
+| `type` | 必填，可继承 | 根槽使用根路径名。子槽使用挂点的 `partType`，没有指定时使用挂点的 `path` |
+| `nameKey` | 可选 | 默认使用 `部件前缀.part.部件ID`。需要覆盖时填写完整文本键，例如 `entityname.scope` |
+| `provides` | 必填，可继承 | 至少一个兼容标签。根部件也要声明，根槽安装时只匹配类型 |
+| `Item` | 视物品而定 | 真实件写 `<Item identifier="scope" />`，开启 `autoBindItems` 后同名可省。虚拟件写 `<Item virtual="true" />`，两种身份互斥 |
 | `uiOrder` | 可选 | 默认 0，数值小的候选件排在前面。同值按部件 ID 排序 |
 | `groups`、`excludes` | 可选 | 分别填写所属组名列表和互斥的部件 ID 列表 |
 | `Visual` | 可选 | 在组合图上绘制一层。不画图的结构件、属性件可直接省略此节点 |
 | `Stats` | 可选 | 通过属性名和值给出数值修正，详见 [部件属性](#部件属性) |
-| `Mount` | 可重复 | 部件安装后提供的子挂点 |
+| `Mount`、`UseMounts` | 可重复 | 部件安装后提供的子挂点，支持引用[文件内的挂点模板](#同系列部件共用默认值和挂点) |
 | `QuickAttachmentTransform` | 可选 | 指定枪口出口偏移，详见 [枪口偏移与粒子](#枪口偏移与粒子) |
-| `localizationPrefix` | 可选 | 覆盖该部件物品的属性提示前缀 |
+| `localizationPrefix` | 可选 | 覆盖该部件的默认名称和属性提示前缀 |
 
 真实部件要有对应的游戏物品。普通挂点安装时，从角色背包或其中的容器消耗该物品，拆除时返还同种物品。快拆挂点用武器容器保存真实物品。虚拟部件不消耗、也不返还物品，适合内部结构或形态切换。
 
@@ -281,7 +336,7 @@ LocalMods/
 | `nameKey` | 可覆盖平台给该路径段定义的名称 |
 | `defaultPart` | 构建初始装配树时安装的部件 ID。用于新武器的默认装配，不会在玩家明确拆空后反复补回 |
 | `emptyPart` | 拆空时用来占位的部件 ID。必须指向兼容的虚拟件，且不能声明真实物品 identifier |
-| `Anchor` | 子部件连接点相对父部件的坐标。需要绘制子层、定位快拆附件或计算枪口时应填写 |
+| `anchor` 或 `Anchor` | 子部件连接点相对父部件的坐标。需要绘制子层、定位快拆附件或计算枪口时应填写 |
 | `visualOrder` | 整数，覆盖装在此处的部件的 `Visual.order` |
 | `Quick` | 给挂点分配快拆键。省略时按普通挂点处理 |
 
@@ -368,7 +423,7 @@ LocalMods/
 - `texture` 可以指向游戏内容或 `%ModDir%/Items/parts.png`。导入其他包的部件时，`%ModDir%` 指声明该部件的包。
 - `Source` 在原图上裁切矩形，`x`、`y` 是左上角，`w`、`h` 必须是正整数。纯属性件应省略 `Visual`，零尺寸裁切框无法通过 XML 校验。
 - `AttachPoint` 从**裁切矩形左上角**开始计量。例子中的连接点是裁切区域内的 `(32, 14)`，无需加上原图里的 `(80, 256)`。
-- 也可以用 `<RelativeOffset x="-32" y="-14" />` 替换 `AttachPoint`，直接指定图层左上角相对锚点的偏移。两种节点必须选择一种。
+- 也可以用 `relativeOffset="-32,-14"` 替换 `AttachPoint`，直接指定图层左上角相对锚点的偏移。两种定位方式必须选择一种，详见[坐标简写对照](#坐标简写对照)。
 - `scale` 大于 0，默认 1。`order` 默认 0，数值小的图层先绘制。某个位置需要特殊层级时用 `Mount.visualOrder` 覆盖。
 
 ### 手算一个连接点
@@ -391,7 +446,11 @@ LocalMods/
 
 1. 在父部件的 `Mount` 下添加 `<Quick key="optic" showWhenContained="scope" />`。
 2. 在 `Weapon` 下添加 `<QuickSlotBinding key="optic" slot="2" />`。索引从 0 开始，可用范围为 0 到 255。同一武器的不同绑定不能共用槽号。
-3. 给瞄具部件声明 `<Item identifier="scope" />`，确保武器对应的真实容器槽允许放入该物品。
+3. 给瞄具部件声明 `<Item identifier="scope" />`。框架会将 `scope` 加入槽位 2 的容器规则，无需另写 `partTags`。
+
+框架从这把武器的根部件出发，遍历同包和已导入包中可以装上的部件。对每个带 `Quick` 的挂点，先按 `partType`（省略时用 `path`）匹配部件类型，再检查 `accepts` 与 `provides` 是否有交集。匹配的实体部件按绑定槽位汇总 `Item.identifier`，虚拟部件本身不占用物品 ID。
+
+同一个快拆键可以出现在不同的可换父部件上。容器会预留这些挂点所需的全部物品 ID，实际装配时仍按当前挂点和互斥规则校验。已有的 `Containable` 规则会保留在新增规则之前，以保留原有的物品位置和特效。
 
 `Quick.nameKey` 可覆盖快拆界面显示名。`showWhenContained` 使用原版物品 identifier 列表，只控制何时显示原生容器槽。快拆面板仍按当前装配树决定哪些挂点可用。`QuickSlotBinding` 下的 `ItemPosOffset` 和属性 `rotation` 用来微调真实附件的位置和方向，图层对齐仍由 `Anchor`、`AttachPoint` 决定。
 
@@ -404,7 +463,7 @@ LocalMods/
   <ItemContainer capacity="1" maxstacksize="1">
     <Containable items="my_magazine" />
   </ItemContainer>
-  <GunsmithData quickslotstart="1" quickslotitems="my_suppressor_item" />
+  <GunsmithData quickslotstart="1" />
 </Item>
 ```
 
@@ -412,13 +471,11 @@ LocalMods/
 | --- | --- |
 | `quickslotstart` | 有绑定时默认 1。决定从哪个槽开始处理快拆子容器。根据武器已占用的槽位设置 |
 | `quickslotmax` | 已注册快拆绑定时采用最大的 `slot`。没有注册绑定时才读取此属性。它表示最后一个索引，不能单靠它在 UI 创建挂点 |
-| `quickslotitems` | 允许的原版物品 identifier，写入容器的 `Containable.items` |
-| `quickslottags` | 允许的原版物品标签。优先使用此属性，其次是 `Weapon.quickSlotTags`，最后是包的 `partTags` |
+| `quickslotitems` | 可选。手动指定所有快拆槽共用的物品 ID，优先于标签和自动推导 |
+| `quickslottags` | 可选。手动指定所有快拆槽共用的物品标签，优先于 `Weapon.quickSlotTags`。任一处指定标签都会覆盖自动推导 |
 | `savedstate` | 框架读写的装配状态，默认空。为新武器配置默认件请使用 `Root` 和 `Mount.defaultPart` |
 
 框架会在已有 `ItemContainer` 上补齐到最大槽索引所需的容量。新增的 `SubContainer` 每个容纳一个附件，默认隐藏并激活物品。已有的快拆子容器会保留原有位置和效果。建议连续安排槽号，避免为了一个很大的索引追加大量空槽。
-
-如果多个可替换的父部件都要支持同一快拆槽，给它们各自的挂点使用同一个 `Quick.key`，武器上只保留一条对应的绑定。切换父部件后，检查新的挂点是否仍接受目标部件的类型和标签。
 
 ## 枪口偏移与粒子
 
@@ -518,7 +575,7 @@ LocalMods/
 | 显示位置 | 文本键查找方式 |
 | --- | --- |
 | 物品名 | 原版物品文本键，如 `entityname.gf_example_rifle` |
-| 部件名 | 直接使用 `Part.nameKey` |
+| 部件名 | 优先使用 `Part.nameKey`，省略时使用 `部件前缀.part.部件ID`。前缀依次取部件、配置根节点的 `localizationPrefix` 和 `包ID.gunsmith` |
 | 普通挂点名 | 依次查找 `Mount.nameKey`、平台 `PathName`、`平台前缀.path.路径段` |
 | 快拆挂点名 | 优先使用 `Quick.nameKey`，省略时沿用普通挂点名称 |
 | 物品属性提示 | 先查武器或部件的前缀，再回退到框架文本。例如 `example.gunsmith.stattypes.RangedSpreadReduction` |
@@ -527,7 +584,7 @@ LocalMods/
 
 ## 部件属性
 
-每个 `Part` 可以有一个 `Stats` 节点。把所有修正写为该节点的属性。属性名区分大小写，值必须是有限数值。未知属性名会使 XML 配置校验失败。
+每个 `Part` 可以有一个 `Stats` 节点。把所有修正写为该节点的属性。属性名区分大小写，值必须是有限数值。未知属性名会使 XML 配置校验失败。零增量可以省略，全部为零时可省略整个 `Stats`。
 
 ```xml
 <Stats Ergonomics="3" RangedSpreadReduction="0.05" WeaponsSkillBonus="10" />
