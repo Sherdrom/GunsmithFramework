@@ -13,7 +13,8 @@ internal sealed class GunsmithCatalog
     internal readonly Dictionary<string, Preset> Presets = [];
     private readonly Dictionary<string, string[]> groups = [];
     private readonly List<string> errors = [];
-    private readonly Dictionary<string, Part[]> partsByType;
+    private readonly List<GunsmithPackage> conflictPackages = [];
+    private readonly Part[] orderedParts;
     private sealed record ReachableParts(Dictionary<string, string> Items, HashSet<Part> Parts, Dictionary<int, string> QuickItems);
     private readonly Dictionary<Weapon, ReachableParts> reachableByWeapon = [];
 
@@ -38,16 +39,32 @@ internal sealed class GunsmithCatalog
             Merge(Parts, package.Parts);
             Merge(Presets, package.NpcPresets);
             Merge(groups, package.ExclusiveGroups);
+            if (package.Conflicts.Count > 0) { conflictPackages.Add(package); }
         }
-        partsByType = Parts.Values.GroupBy(p => p.Type).ToDictionary(g => g.Key,
-            g => g.OrderBy(p => p.UiOrder).ThenBy(p => p.Id, StringComparer.Ordinal).ToArray());
+        orderedParts = Parts.Values.OrderBy(p => p.UiOrder).ThenBy(p => p.Id, StringComparer.Ordinal).ToArray();
     }
 
-    internal IEnumerable<Part> Candidates(Weapon weapon, string type) =>
-        partsByType.TryGetValue(type, out var parts) ? parts.Where(p => weapon.Owner.Allows(p.Owner)) : [];
+    internal static bool Fits(Weapon weapon, Mount? mount, string root, Part part) =>
+        weapon.Owner.Allows(part.Owner) && (weapon.Owner.IsXml
+            ? mount != null && part.Tags.Any(mount.Accepts.Contains)
+            : part.Type == (mount?.Type ?? root) && (mount == null || part.Provides.Intersect(mount.Accepts).Any()));
 
-    internal bool Conflict(Part a, Part b)
+    internal IEnumerable<Part> Candidates(Weapon weapon, Mount? mount, string root = "") =>
+        orderedParts.Where(p => weapon.Owner.IsXml ? Fits(weapon, mount, root, p) :
+            p.Type == (mount?.Type ?? root) && weapon.Owner.Allows(p.Owner));
+
+    internal bool Conflict(Part a, Part b, Weapon? weapon = null)
     {
+        if (a.Unique && a.Id == b.Id) { return true; }
+        foreach (var package in conflictPackages)
+        {
+            if (weapon != null && !weapon.Owner.Allows(package)) { continue; }
+            foreach (var (left, right) in package.Conflicts)
+            {
+                if ((a.Tags.Contains(left) && b.Tags.Contains(right)) ||
+                    (a.Tags.Contains(right) && b.Tags.Contains(left))) { return true; }
+            }
+        }
         bool Excludes(Part left, Part right) => left.Excludes.Contains(right.Id) ||
             left.Groups.Any(g => groups.TryGetValue(g, out var excluded) && excluded.Intersect(right.Groups).Any());
         return Excludes(a, b) || Excludes(b, a);
@@ -55,7 +72,9 @@ internal sealed class GunsmithCatalog
 
     internal GunsmithSelection? Create(string id)
     {
-        if (!Weapons.TryGetValue(id, out var weapon) || !Platforms.TryGetValue(weapon.Platform, out var platform) ||
+        if (!Weapons.TryGetValue(id, out var weapon)) { return null; }
+        if (weapon.Owner.IsXml) { return new(this, weapon, null); }
+        if (!Platforms.TryGetValue(weapon.Platform, out var platform) ||
             !weapon.Owner.Allows(platform.Owner)) { return null; }
         return new GunsmithSelection(this, weapon, platform);
     }
@@ -69,25 +88,29 @@ internal sealed class GunsmithCatalog
         Dictionary<string,string> result = new(StringComparer.OrdinalIgnoreCase);
         Dictionary<int, SortedSet<string>> quickItems = [];
         HashSet<Part> visited = [];
-        Queue<(Part Part, int Depth)> pending = new();
+        Queue<(Node Node, int Depth)> pending = new();
+        if (weapon.Owner.IsXml) { pending.Enqueue((weapon, -1)); }
         foreach (var root in weapon.Roots.Values)
         {
             if (Parts.TryGetValue(root.Part, out var part) && weapon.Owner.Allows(part.Owner)) { pending.Enqueue((part, 0)); }
         }
         while (pending.TryDequeue(out var entry))
         {
-            var part = entry.Part;
-            if (!visited.Add(part)) { continue; }
-            if (part.Identifier is { Length: > 0 } id &&
-                (!result.TryGetValue(id, out string? previous) || string.CompareOrdinal(part.Type, previous) < 0))
+            if (entry.Node is Part part)
             {
-                result[id] = part.Type;
+                if (!visited.Add(part)) { continue; }
+                string category = weapon.Owner.IsXml ? part.Category : part.Type;
+                if (part.Identifier is { Length: > 0 } id &&
+                    (!result.TryGetValue(id, out string? previous) || string.CompareOrdinal(category, previous) < 0))
+                {
+                    result[id] = category;
+                }
             }
             if (entry.Depth >= 32) { continue; }
-            foreach (var mount in part.Mounts)
-            foreach (var child in Candidates(weapon, mount.Type))
+            foreach (var mount in entry.Node.Mounts)
+            foreach (var child in Candidates(weapon, mount))
             {
-                if (!child.Provides.Intersect(mount.Accepts).Any()) { continue; }
+                if (!weapon.Owner.IsXml && !child.Provides.Intersect(mount.Accepts).Any()) { continue; }
                 pending.Enqueue((child, entry.Depth + 1));
                 // A part can fit several rails. Record each binding before deduplicating the traversal.
                 if (mount.Quick is { } quick && weapon.QuickSlotBindings.TryGetValue(quick.Key, out var binding) &&
@@ -110,32 +133,30 @@ internal sealed class GunsmithCatalog
         {
             var state = Create(weapon.Id);
             if (state == null) { yield return $"{weapon.Id}: missing or unimported platform {weapon.Platform}."; continue; }
-            foreach (var root in state.Platform.RootSlots)
+            foreach (var root in state.RootSlots)
             {
                 if (!state.Installed.ContainsKey(root.Path)) { yield return $"{weapon.Id}: invalid root {root.Path}."; }
             }
             foreach (string path in weapon.Roots.Keys)
             {
-                if (!state.Platform.RootSlots.Any(r => r.Path == path)) { yield return $"{weapon.Id}: unknown root {path}."; }
+                if (!state.RootSlots.Any(r => r.Path == path)) { yield return $"{weapon.Id}: unknown root {path}."; }
             }
-            var reachable = Reachable(weapon).Parts.SelectMany(p => p.Mounts).ToArray();
+            var reachable = weapon.Mounts.Concat(Reachable(weapon).Parts.SelectMany(p => p.Mounts)).ToArray();
             foreach (string key in weapon.QuickSlotBindings.Keys)
             {
                 if (!reachable.Any(m => m.Quick?.Key == key)) { yield return $"{weapon.Id}: unreachable quick key {key}."; }
             }
             foreach (var mount in reachable)
             {
-                bool Accepts(string id, bool empty) => Parts.TryGetValue(id, out var p) && weapon.Owner.Allows(p.Owner) &&
-                    p.Type == mount.Type && p.Provides.Intersect(mount.Accepts).Any() && (!empty || p.Item?.Virtual == true);
+                bool Accepts(string id, bool empty) => Parts.TryGetValue(id, out var p) &&
+                    Fits(weapon, mount, "", p) && (!empty || p.Item?.Virtual == true);
                 if (mount.EmptyPart != null && !Accepts(mount.EmptyPart, true))
-                    yield return $"{weapon.Id}: invalid emptyPart {mount.EmptyPart} at {mount.Path}.";
+                    yield return $"{weapon.Id}: invalid empty placeholder {mount.EmptyPart} at {mount.Path}.";
                 if (mount.DefaultPart != null && !Accepts(mount.DefaultPart, false))
-                    yield return $"{weapon.Id}: invalid defaultPart {mount.DefaultPart} at {mount.Path}.";
+                    yield return $"{weapon.Id}: invalid default part {mount.DefaultPart} at {mount.Path}.";
             }
-            foreach (var (path, part) in state.Installed)
-            foreach (var mount in part.Mounts)
+            foreach (var (child, mount) in state.Mounts())
             {
-                string child = $"{path}/{mount.Path}";
                 if (mount.DefaultPart != null && state.At(child)?.Id != mount.DefaultPart)
                     yield return $"{weapon.Id}: invalid or cyclic default {mount.DefaultPart} at {child}.";
             }
@@ -155,7 +176,9 @@ internal sealed class GunsmithSelection
     internal const string Empty = "__empty";
     internal readonly GunsmithCatalog Config;
     internal readonly Weapon Weapon;
-    internal readonly Platform Platform;
+    private readonly Platform? platform;
+    internal RootSlot[] RootSlots => platform?.RootSlots ?? [];
+    internal Rect Canvas => platform?.Canvas ?? Weapon.Canvas;
     internal readonly Dictionary<string, Part> Installed = [];
     private readonly HashSet<string> defaults = [];
     private readonly HashSet<string> required = [];
@@ -163,11 +186,19 @@ internal sealed class GunsmithSelection
     internal bool Pending;
     internal bool Mutating;
 
-    internal GunsmithSelection(GunsmithCatalog config, Weapon weapon, Platform platform)
+    internal GunsmithSelection(GunsmithCatalog config, Weapon weapon, Platform? platform)
     {
         Config = config;
         Weapon = weapon;
-        Platform = platform;
+        this.platform = platform;
+        if (platform == null)
+        {
+            foreach (var mount in weapon.Mounts)
+            {
+                if (mount.DefaultPart is { } id) { AddDefault(mount.Path, id, []); }
+            }
+            return;
+        }
         foreach (var root in platform.RootSlots)
         {
             required.Add(root.Path);
@@ -195,16 +226,35 @@ internal sealed class GunsmithSelection
     }
 
     internal Part? At(string path) => Installed.GetValueOrDefault(path);
-    internal bool Required(string path) => required.Contains(path);
-    internal bool MissingRequired => !required.IsSubsetOf(Installed.Keys);
+    private Node? NodeAt(string path) => path.Length == 0 && Weapon.Owner.IsXml ? Weapon : At(path);
+
+    internal IEnumerable<(string Path, Node Node)> Nodes()
+    {
+        if (Weapon.Owner.IsXml) { yield return ("", Weapon); }
+        foreach (var (path, part) in Installed) { yield return (path, part); }
+    }
+
+    internal IEnumerable<(string Path, Mount Mount)> Mounts()
+    {
+        foreach (var (parent, node) in Nodes().OrderBy(p => p.Path, StringComparer.Ordinal))
+        foreach (var mount in node.Mounts)
+            yield return (parent.Length == 0 ? mount.Path : $"{parent}/{mount.Path}", mount);
+    }
+
+    internal bool Required(string path) => Weapon.Owner.IsXml ? MountAt(path)?.Required == true : required.Contains(path);
+    internal bool MissingRequired => Weapon.Owner.IsXml
+        ? Mounts().Any(m => m.Mount.Required && !Installed.ContainsKey(m.Path))
+        : !required.IsSubsetOf(Installed.Keys);
     internal static string Parent(string path) => path.LastIndexOf('/') is int i && i >= 0 ? path[..i] : "";
     internal static string Leaf(string path) => path[(path.LastIndexOf('/') + 1)..];
     internal static bool Within(string candidate, string path) =>
         candidate == path || candidate.StartsWith(path + "/", StringComparison.Ordinal);
-    internal Mount? MountAt(string path) => At(Parent(path))?.Mounts.FirstOrDefault(m => m.Path == Leaf(path));
-    internal bool Valid(string path) => Platform.RootSlots.Any(r => r.Path == path) || MountAt(path) != null;
+    internal Mount? MountAt(string path) => path.StartsWith('/') ? null :
+        NodeAt(Parent(path))?.Mounts.FirstOrDefault(m => m.Path == Leaf(path));
+    internal bool Valid(string path) => RootSlots.Any(r => r.Path == path) || MountAt(path) != null;
+    internal IEnumerable<Part> Candidates(string path) => Config.Candidates(Weapon, MountAt(path), path);
     internal bool Conflicts(string path, Part part) =>
-        Installed.Any(pair => !Within(pair.Key, path) && Config.Conflict(part, pair.Value));
+        Installed.Any(pair => !Within(pair.Key, path) && Config.Conflict(part, pair.Value, Weapon));
 
     internal bool Accepts(string path, string id, out Part? part)
     {
@@ -216,9 +266,7 @@ internal sealed class GunsmithSelection
             if (mount?.EmptyPart == null) { return true; }
             id = mount.EmptyPart;
         }
-        return Config.Parts.TryGetValue(id, out part) && Weapon.Owner.Allows(part.Owner) &&
-            part.Type == (mount?.Type ?? path) &&
-            (mount == null || part.Provides.Intersect(mount.Accepts).Any()) &&
+        return Config.Parts.TryGetValue(id, out part) && GunsmithCatalog.Fits(Weapon, mount, path, part) &&
             (id != mount?.EmptyPart || (part.Item?.Virtual == true && part.Identifier == null));
     }
 
@@ -274,7 +322,7 @@ internal sealed class GunsmithSelection
             if (!Accepts(path, part.Id, out _)) { Replace(path, null); continue; }
             foreach (string other in Installed.Keys.Where(k => string.CompareOrdinal(k, path) > 0).Order(StringComparer.Ordinal).ToArray())
             {
-                if (At(other) is not { } next || !Config.Conflict(part, next)) { continue; }
+                if (At(other) is not { } next || !Config.Conflict(part, next, Weapon)) { continue; }
                 if (next.Excludes.Contains(part.Id) && !part.Excludes.Contains(next.Id)) { Replace(path, null); break; }
                 Replace(other, null);
             }
@@ -283,11 +331,12 @@ internal sealed class GunsmithSelection
 
     internal Vector2? Anchor(string path)
     {
+        if (path.Length == 0 && Weapon.Owner.IsXml) { return Weapon.RootSocket.Vector; }
         if (Weapon.Roots.TryGetValue(path, out var root)) { return root.Socket.Vector; }
         if (MountAt(path)?.Anchor is not { } anchor) { return null; }
         string parent = Parent(path);
         Vector2? origin = Anchor(parent);
-        if (At(parent)?.Visual is { } visual)
+        if (NodeAt(parent)?.Visual is { } visual)
         {
             return origin + (visual.RelativeOffset?.Vector ?? Vector2.Zero) + anchor.Vector * visual.Scale;
         }
@@ -295,7 +344,7 @@ internal sealed class GunsmithSelection
     }
 
     internal readonly record struct QuickSlot(string Path, string Key, Binding Binding, Vector2? Anchor,
-        string Name, string[]? Visible)
+        string? Name, string[]? Visible)
     {
         internal int Slot => Binding.Slot;
     }
@@ -307,20 +356,39 @@ internal sealed class GunsmithSelection
             foreach (var b in Weapon.QuickSlots)
             {
                 if (b.Path is { } path && Valid(path))
-                    yield return new(path, b.Key ?? "", b, b.Anchor?.Vector ?? Anchor(path), b.NameKey ?? Platform.Name(Leaf(path)), b.ShowWhenContained);
+                    yield return new(path, b.Key ?? "", b, b.Anchor?.Vector ?? Anchor(path), b.NameKey ?? platform!.Name(Leaf(path)), b.ShowWhenContained);
             }
             yield break;
         }
-        foreach (var (parent, part) in Installed.OrderBy(p => p.Key, StringComparer.Ordinal))
-        foreach (var mount in part.Mounts)
+        foreach (var (path, mount) in Mounts())
         {
             if (mount.Quick is not { } q || !Weapon.QuickSlotBindings.TryGetValue(q.Key, out var binding)) { continue; }
-            string path = $"{parent}/{mount.Path}";
-            yield return new(path, q.Key, binding, Anchor(path), q.NameKey ?? mount.NameKey ?? Platform.Name(mount.Path), q.ShowWhenContained);
+            yield return new(path, q.Key, binding, Anchor(path), q.NameKey ?? mount.NameKey ?? platform?.Name(mount.Path),
+                Weapon.Owner.IsXml ? binding.ShowWhenContained : q.ShowWhenContained);
         }
     }
 
-    internal static string Stats(IEnumerable<Part> parts, string separator = ",") =>
+    internal string SlotName(string path, Func<string, bool> exists)
+    {
+        if (MountAt(path)?.NameKey is { } key) { return key; }
+        if (platform != null) { return platform.Name(Leaf(path)); }
+        string prefix = NodeAt(Parent(path))?.LocalizationPrefix ?? Weapon.Prefix;
+        string slot = $"{prefix}.slot.{Leaf(path)}", fallback = $"{prefix}.path.{Leaf(path)}";
+        return exists(slot) || !exists(fallback) ? slot : fallback;
+    }
+
+    internal string CategoryName(string category, Func<string, bool> exists)
+    {
+        if (platform != null) { return platform.Name(category); }
+        string key = $"{Weapon.Prefix}.category.{category}";
+        if (exists(key)) { return key; }
+        string slot = $"{Weapon.Prefix}.slot.{category}", fallback = $"{Weapon.Prefix}.path.{category}";
+        return exists(slot) ? slot : exists(fallback) ? fallback : key;
+    }
+
+    internal string TotalStats => Stats(Nodes().Select(p => p.Node));
+
+    internal static string Stats(IEnumerable<Node> parts, string separator = ",") =>
         string.Join(separator, parts.SelectMany(p => p.Stats).GroupBy(p => p.Key).Select(g => (g.Key, Sum: g.Sum(t => t.Value)))
             .Where(g => g.Sum != 0).Select(g => FormattableString.Invariant($"{g.Key}={g.Sum:F4}")));
 }

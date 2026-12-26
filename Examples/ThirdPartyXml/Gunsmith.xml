@@ -1,30 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<GunsmithConfig id="example">
-  <Platform id="example_platform">
-    <Canvas w="200" h="55" />
-    <RootSlot path="receiver" hidden="true" />
-  </Platform>
-
-  <Weapon id="gf_example_rifle" platform="example_platform">
-    <Root path="receiver" part="example_receiver" socket="100,14" />
-    <QuickSlotBinding key="optic" slot="2" />
-  </Weapon>
-
-  <Part id="example_receiver" type="receiver" provides="example_receiver">
-    <Item virtual="true" />
+<GunsmithConfig package="example">
+  <Weapon id="gf_example_rifle" canvas="200,55" rootSocket="100,14">
     <Visual texture="Content/Items/Weapons/weapons_new.png" order="10"
             source="254,2,200,55" attachPoint="100,14" />
-    <Mount path="top" partType="sight" accepts="example_optic" anchor="-10,-14">
-      <Quick key="optic" showWhenContained="scope" />
-    </Mount>
-  </Part>
+    <QuickSlot key="optic" slot="2" showWhenContained="scope" />
+    <Mount id="top" accepts="example_optic" anchor="-10,-14" quick="optic" />
+  </Weapon>
 
-  <Part id="example_scope" type="sight" nameKey="entityname.scope" provides="example_optic">
-    <Item identifier="scope" />
+  <Part id="example_scope" tags="example_optic" category="sight" item="scope">
     <Stats Ergonomics="-3" RangedSpreadReduction="0.05" />
   </Part>
 
   <NpcPreset id="example_marksman" weapon="gf_example_rifle">
-    <Install path="receiver/top" part="example_scope" />
+    <Install path="top" part="example_scope" />
   </NpcPreset>
 </GunsmithConfig>

@@ -11,14 +11,14 @@ internal static partial class GunsmithRuntime
         static string DisplaySpec(GunsmithPackage.Display d) =>
             FormattableString.Invariant($"scale={d.Scale},rotation={d.Rotation},padding={d.Padding},offsetX={d.Offset.X},offsetY={d.Offset.Y}");
         var layers = new List<string>();
-        foreach (var (path, part) in state.Installed.OrderBy(p => p.Key, StringComparer.Ordinal))
+        foreach (var (path, part) in state.Nodes().OrderBy(p => p.Path, StringComparer.Ordinal))
         {
             if (part.Visual is not { Source.W: > 0, Source.H: > 0 } v || state.Anchor(path) is not Vector2 anchor) { continue; }
             Vector2 offset = anchor + (v.RelativeOffset?.Vector ?? -v.AttachPoint!.Value.Vector * v.Scale);
             int order = state.MountAt(path)?.VisualOrder ?? v.Order;
-            layers.Add(FormattableString.Invariant($"{path}|{part.Id}|{part.Identifier}|{part.Texture}|{v.Source}|{offset.X},{offset.Y}|{order}|{v.Scale}"));
+            layers.Add(FormattableString.Invariant($"{path}|{part.Id}|{(part as Part)?.Identifier}|{part.Texture}|{v.Source}|{offset.X},{offset.Y}|{order}|{v.Scale}"));
         }
-        var canvas = state.Platform.Canvas;
+        var canvas = state.Canvas;
         GunsmithApi.Apply(item, signature, string.Join(";", layers), DisplaySpec(state.Weapon.Inventory),
             DisplaySpec(state.Weapon.World), stats, canvas.W, canvas.H);
         GunsmithQuickSlotLayoutPatch.ClearLayouts(item);
@@ -36,13 +36,13 @@ internal static partial class GunsmithRuntime
     internal static Dictionary<string, (string PartType, string NameKey)> Categories(Item? item)
     {
         if (item == null || Get(item) is not { } state) { return new(StringComparer.OrdinalIgnoreCase); }
-        return Catalog(item).ToDictionary(p => p.Key, p => (p.Value, state.Platform.Name(p.Value)), StringComparer.OrdinalIgnoreCase);
+        return Catalog(item).ToDictionary(p => p.Key, p => (p.Value, state.CategoryName(p.Value, TextManager.ContainsTag)), StringComparer.OrdinalIgnoreCase);
     }
 
     internal static string? Tooltip(object itemOrIdentifier)
     {
         if (itemOrIdentifier is Item weapon && Get(weapon) is { } state)
-            return state.Weapon.Prefix + "::" + Stats(state.Installed.Values);
+            return state.Weapon.Prefix + "::" + state.TotalStats;
         string? id = itemOrIdentifier is Item item ? item.Prefab.Identifier.Value : itemOrIdentifier.ToString();
         var part = Config.Parts.Values.Where(p => p.Identifier != null &&
             string.Equals(p.Identifier, id, StringComparison.OrdinalIgnoreCase)).MinBy(p => p.Id, StringComparer.Ordinal);
@@ -96,13 +96,12 @@ internal static partial class GunsmithRuntime
 
     private static GunsmithGuiSpec BuildSpec(Item item, GunsmithSelection state, bool quick)
     {
-        var platform = state.Platform;
         var quickSlots = state.QuickSlots().OrderBy(q => q.Slot).ToArray();
         var slots = new List<GunsmithGuiSlot>();
         var available = !quick && Character.Controlled is { } actor ? AvailableParts(actor, item) : null;
 
-        string Name(string path) => state.MountAt(path)?.NameKey ?? platform.Name(Leaf(path));
-        bool Hidden(string path) => platform.RootSlots.Any(r => r.Hidden && r.Path == path);
+        string Name(string path) => state.SlotName(path, TextManager.ContainsTag);
+        bool Hidden(string path) => state.RootSlots.Any(r => r.Hidden && r.Path == path);
         void Add(string path)
         {
             var mount = state.MountAt(path);
@@ -116,7 +115,7 @@ internal static partial class GunsmithRuntime
                 entries.Add(new(Empty, state.Required(path) ? "gunsmith.framework.ui.empty_required_part" : "gunsmith.framework.ui.empty_part",
                     empty ? "installed" : "available", GunsmithStats.Empty, "", "", default));
             }
-            foreach (var part in state.Config.Candidates(state.Weapon, mount?.Type ?? path))
+            foreach (var part in state.Candidates(path))
             {
                 if (part.Id == mount?.EmptyPart) { continue; }
                 string status = part == current ? "installed" : state.Conflicts(path, part) ? "exclusive" :
@@ -131,12 +130,12 @@ internal static partial class GunsmithRuntime
                     if (part != current) { continue; }
                 }
                 var r = part.Visual?.Source ?? default;
-                entries.Add(new(part.Id, part.NameKey, status, ParseStats(Stats([part])), part.Identifier ?? "",
+                entries.Add(new(part.Id, part.DisplayKey(TextManager.ContainsTag), status, ParseStats(Stats([part])), part.Identifier ?? "",
                     part.Texture, new Rectangle(r.X, r.Y, r.W, r.H)));
             }
             var meta = binding.Binding == null ? GunsmithQuickSlotMeta.Empty :
                 new GunsmithQuickSlotMeta(binding.Slot, binding.Anchor ?? Vector2.Zero, binding.Anchor.HasValue, allowed);
-            slots.Add(new(path, quick ? binding.Name : Name(path), empty ? "" : current!.Id,
+            slots.Add(new(path, quick && binding.Name != null ? binding.Name : Name(path), empty ? "" : current!.Id,
                 !quick && current?.Mounts.Length > 0, entries, meta));
         }
         void Children(string path)
@@ -154,9 +153,10 @@ internal static partial class GunsmithRuntime
         }
         else if (path.Length == 0)
         {
-            foreach (var root in platform.RootSlots.Where(r => !r.Hidden)) { Add(root.Path); }
-            foreach (var root in platform.RootSlots.Where(r => r.Hidden)) { Children(root.Path); }
-            if (platform.RootSlots is [{ Hidden: true } only]) { label += ">" + Name(only.Path); }
+            foreach (var mount in state.Weapon.Mounts) { Add(mount.Path); }
+            foreach (var root in state.RootSlots.Where(r => !r.Hidden)) { Add(root.Path); }
+            foreach (var root in state.RootSlots.Where(r => r.Hidden)) { Children(root.Path); }
+            if (state.RootSlots is [{ Hidden: true } only]) { label += ">" + Name(only.Path); }
         }
         else
         {
@@ -167,6 +167,6 @@ internal static partial class GunsmithRuntime
         }
         var preview = state.Weapon.Preview;
         return new(new(path, label, Hidden(Parent(path)) ? "" : Parent(path)),
-            new(preview.Padding, preview.Scale, preview.Offset.Vector), ParseStats(Stats(state.Installed.Values)), slots);
+            new(preview.Padding, preview.Scale, preview.Offset.Vector), ParseStats(state.TotalStats), slots);
     }
 }

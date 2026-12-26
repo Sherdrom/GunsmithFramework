@@ -32,7 +32,7 @@ internal static partial class GunsmithRuntime
             var state = Config.Create(weapon.Id);
             if (state == null) { continue; }
 #if CLIENT
-            GunsmithApi.RegisterWeaponTags(string.Join(",", weapon.Owner.WeaponTags));
+            if (!weapon.Owner.IsXml) { GunsmithApi.RegisterWeaponTags(string.Join(",", weapon.Owner.WeaponTags)); }
 #endif
             var slots = weapon.QuickSlotBindings.Values.Concat(weapon.QuickSlots).Select(b => b.Slot).Distinct().ToArray();
             if (slots.Length == 0) { continue; }
@@ -41,10 +41,13 @@ internal static partial class GunsmithRuntime
                 weapon.QuickSlotTags is { Length: > 0 } ? null : Config.QuickSlotItems(weapon));
 #if CLIENT
             GunsmithHiddenQuickSlotsPatch.RegisterHiddenSlots(weapon.Id, string.Join(",", slots));
-            foreach (var quick in state.QuickSlots())
+            var visibility = weapon.Owner.IsXml
+                ? weapon.QuickSlotBindings.Values.Select(b => (b.Slot, Visible: b.ShowWhenContained))
+                : state.QuickSlots().Select(q => (q.Slot, q.Visible));
+            foreach (var (slot, visible) in visibility)
             {
-                if (quick.Visible != null)
-                    GunsmithHiddenQuickSlotsPatch.RegisterVisibleWhenContained(weapon.Id, quick.Slot, string.Join(",", quick.Visible));
+                if (visible != null)
+                    GunsmithHiddenQuickSlotsPatch.RegisterVisibleWhenContained(weapon.Id, slot, string.Join(",", visible));
             }
 #endif
         }
@@ -183,7 +186,7 @@ internal static partial class GunsmithRuntime
 
     private static void Apply(Item item, GunsmithSelection state)
     {
-        string stats = Stats(state.Installed.Values);
+        string stats = state.TotalStats;
         string signature = $"{state.Encode()}|missingRequired:{(state.MissingRequired ? 1 : 0)}|stats:{stats}";
 #if CLIENT
         ApplyVisuals(item, state, signature, stats);
@@ -206,7 +209,7 @@ internal static partial class GunsmithRuntime
     {
         local = default;
         if (!states.TryGetValue(item, out var state)) { return false; }
-        var canvas = state.Platform.Canvas;
+        var canvas = state.Canvas;
         var world = state.Weapon.World;
         var origin = new Vector2(canvas.W, canvas.H) * (item.Prefab.Sprite?.RelativeOrigin ?? new Vector2(0.5f));
         var delta = (point - origin) * Math.Max(world.Scale, 0.01f);
@@ -273,8 +276,7 @@ internal static partial class GunsmithRuntime
             {
                 foreach (var slot in group.OrderByDescending(q => state.At(q.Path) != null))
                 {
-                    var type = state.MountAt(slot.Path)?.Type ?? Leaf(slot.Path);
-                    installed = Config.Candidates(state.Weapon, type).FirstOrDefault(p =>
+                    installed = state.Candidates(slot.Path).FirstOrDefault(p =>
                         p.Identifier?.ToIdentifier() == contained.Prefab.Identifier &&
                         state.Accepts(slot.Path, p.Id, out _) && !state.Conflicts(slot.Path, p));
                     if (installed != null) { selected = slot.Path; break; }
@@ -316,7 +318,7 @@ internal static partial class GunsmithRuntime
     {
         if (actor?.Inventory == null || !GunsmithData.IsValidPartChange(path, id) ||
             Get(item) is not { } state || state.Pending || state.Mutating ||
-            state.Platform.RootSlots.Any(r => r.Hidden && r.Path == path) || !GunsmithDataAccess.HasComponent(item) ||
+            state.RootSlots.Any(r => r.Hidden && r.Path == path) || !GunsmithDataAccess.HasComponent(item) ||
             !state.Accepts(path, id, out var part) || (part != null && state.Conflicts(path, part))) { return false; }
         int? slot = state.QuickSlots().Where(q => q.Path == path).Select(q => (int?)q.Slot).FirstOrDefault();
         if (state.Weapon.RequiresWorkbench && workbench == null && !(quickMode && slot.HasValue)) { return false; }

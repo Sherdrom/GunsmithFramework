@@ -43,8 +43,10 @@ namespace GunsmithFramework
         }
 
         internal static bool UsesWorldLayers(Item item, Sprite? active)
-            => active == item.Prefab.Sprite ||
-               (WeaponTags.Keys.Any(item.HasTag) && !item.Prefab.BrokenSprites.Any(broken => broken.Sprite == active));
+            => GunsmithRuntime.IsWeapon(item) && GunsmithRuntime.Config.Weapons[item.Prefab.Identifier.Value].Owner.IsXml
+                ? !item.Prefab.BrokenSprites.Any(broken => broken.Sprite == active)
+                : active == item.Prefab.Sprite ||
+                  (WeaponTags.Keys.Any(item.HasTag) && !item.Prefab.BrokenSprites.Any(broken => broken.Sprite == active));
 
         public static bool ApplyFromLua(Item item, string signature, string layerSpec, string inventorySpec, string worldSpec, string statsSpec, string managedItemSpec, int width, int height)
             => Apply(item, signature, layerSpec, inventorySpec, worldSpec, statsSpec, width, height);

@@ -444,15 +444,15 @@
       </div>
 
       <div class="group">
-        <div class="row"><label>part id</label><input id="partId"></div>
+        <div class="row"><label>id</label><input id="partId"></div>
         <div class="row"><label data-en="Project label">名称</label><input id="partName"></div>
-        <div class="row"><label>type</label><input id="partType"></div>
-        <div class="row"><label>provides</label><input id="provides" placeholder="tag1,tag2"></div>
+        <div class="row"><label>category</label><input id="partType"></div>
+        <div class="row"><label>tags</label><input id="provides" placeholder="tag1,tag2"></div>
         <div class="row"><label>Visual</label><input id="hasVisual" type="checkbox" checked></div>
         <div class="row"><label data-en="Sprite">图片</label><select id="partImageIndex"></select></div>
         <div class="row"><label>texture</label><input id="texture" placeholder="%ModDir%/GunSmith/parts.png"></div>
         <div class="row"><label data-en="Parent">父部件</label><select id="parentIndex"></select></div>
-        <div class="row"><label>path</label><input id="mountPath" placeholder="barrel / handguard / top_rail"></div>
+        <div class="row"><label>Mount id</label><input id="mountPath" placeholder="barrel / handguard / top_rail"></div>
         <div class="row"><label>order</label><input id="order" type="number"></div>
         <div class="row"><label>scale</label><input id="scale" type="number" min="0" step="any"></div>
         <div class="field-pair">
@@ -494,7 +494,7 @@
       </div>
 
       <div class="group">
-        <p class="hint" data-en="Place Canvas in Platform, Root in Weapon and Mount in the parent Part. Keep Part with its original defaults and templates.">将 Canvas 放在 Platform 下，Root 放在 Weapon 下，Mount 放在父部件下。Part 沿用原文件的默认值和模板。</p>
+        <p class="hint" data-en="Replace Weapon or Part in its original file. Put Mount on the parent Weapon or Part.">在原文件中替换 Weapon 或 Part。将 Mount 放在父级 Weapon 或 Part 下。</p>
         <textarea id="exportText" spellcheck="false" aria-label="XML"></textarea>
         <button id="copyXml" data-en="Copy XML">复制 XML</button>
         <button id="exportLua" data-en="Legacy project · Export Lua" hidden>旧工程 · 导出 Lua</button>
@@ -540,7 +540,7 @@
       anchorIndex: -1,
       selected: 0,
       parts: [
-        createPart("M4_receiver_std", "", "receiver", null, "receiver", 30)
+        createPart("deep_m4", "", "", null, "", 30)
       ],
       drag: null
     };
@@ -583,7 +583,7 @@
       return {
         id,
         name,
-        provides: "",
+        provides: type,
         texture: "",
         hasVisual: true,
         mounts: [],
@@ -602,6 +602,10 @@
 
     function selectedPart() {
       return state.parts[state.selected] || null;
+    }
+
+    function isWeapon(part) {
+      return part.weapon ?? (part.parentIndex === null && !part.standalone);
     }
 
     function activeImageEntry() {
@@ -1054,7 +1058,7 @@
         const action = visible ? tr("隐藏图层", "Hide layer") : tr("显示图层", "Show layer");
         item.innerHTML = `
           <button class="visibility-toggle ${visible ? "visible" : "hidden"}" data-action="toggle-visibility" title="${action}" aria-label="${action}">${visible ? "👁" : "⊘"}</button>
-          <div class="part-info"><strong>${escapeHtml(part.id)}</strong><small>${escapeHtml(part.type)} · ${escapeHtml(part.parentIndex === null ? "Root" : state.parts[part.parentIndex]?.id || "?")}</small></div>
+          <div class="part-info"><strong>${escapeHtml(part.id)}</strong><small>${escapeHtml(isWeapon(part) ? "Weapon" : part.type || part.provides || "Part")} · ${escapeHtml(part.parentIndex === null ? "—" : state.parts[part.parentIndex]?.id || "?")}</small></div>
         `;
         el.partList.appendChild(item);
       });
@@ -1086,7 +1090,11 @@
       el.partName.value = part.name;
       el.partType.value = part.type;
       el.provides.value = part.provides || "";
-      el.provides.placeholder = part.type;
+      const weapon = isWeapon(part);
+      el.partType.disabled = el.provides.disabled = weapon;
+      el.mountPath.disabled = part.parentIndex === null;
+      el.parentIndex.disabled = !!part.weapon;
+      el.partType.placeholder = part.provides?.split(",")[0] || "";
       el.hasVisual.checked = part.hasVisual;
       el.texture.value = textureFor(part);
       el.position.value = part.relativeOffset ? "relativeOffset" : "attachPoint";
@@ -1139,7 +1147,7 @@
         if (target && (el.anchorX.value || el.anchorY.value)) {
           target.mount.anchor = { x: number(el.anchorX.value, 0), y: number(el.anchorY.value, 0) };
         }
-        part.type = el.partType.value.trim() || part.type;
+        part.type = el.partType.value.trim();
         const parent = el.parentIndex.value === "" ? null : Number(el.parentIndex.value);
         if (parent !== part.parentIndex) {
           state.anchorIndex = -1;
@@ -1197,11 +1205,17 @@
 
     function readPart(node, defaults, templates) {
       const id = required(node, "id");
-      const type = node.getAttribute("type") ?? defaults.type;
-      const provides = node.getAttribute("provides") ?? defaults.provides;
-      if (!type || !provides) throw new Error(id + " · " + tr("缺少 type 或 provides", "Missing type or provides"));
-      const part = createPart(id, "", type, null, type, 0);
-      Object.assign(part, { provides, defaults, xml: xmlText(node) });
+      const weapon = node.tagName === "Weapon";
+      const type = node.getAttribute("category") ?? defaults.category ?? "";
+      const provides = node.getAttribute("tags") ?? defaults.tags ?? "";
+      if (!weapon && !provides) throw new Error(id + " · " + tr("缺少 tags", "Missing tags"));
+      const part = createPart(id, "", type, null, "", 0);
+      Object.assign(part, { weapon, provides, defaults, xml: xmlText(node) });
+      if (weapon) {
+        const { x: w, y: h } = coordinates(node, "canvas");
+        part.canvas = { w, h };
+        part.socket = coordinates(node, "rootSocket");
+      }
       const visual = node.querySelector("Visual");
       part.hasVisual = !!visual;
       if (visual) {
@@ -1222,13 +1236,13 @@
         const mounts = template ? templates.get(template)?.children : [child];
         if (!mounts?.length) throw new Error(id + " · MountTemplate " + template);
         for (const mount of mounts) {
-          const path = required(mount, "path");
+          const path = required(mount, "id");
           if (mount.tagName !== "Mount" || part.mounts.some(m => m.path === path)) throw new Error(id + " · Mount " + path);
           part.mounts.push({
             path, template, xml: xmlText(mount),
             anchor: mount.hasAttribute("anchor") ? coordinates(mount, "anchor") : null,
-            visualOrder: mount.hasAttribute("visualOrder") ? Number(mount.getAttribute("visualOrder")) : null,
-            childId: mount.getAttribute("defaultPart") || mount.getAttribute("emptyPart")
+            visualOrder: mount.hasAttribute("order") ? Number(mount.getAttribute("order")) : null,
+            childId: mount.getAttribute("default")
           });
         }
       }
@@ -1242,41 +1256,40 @@
     }
 
     function readConfigs(configs) {
-      const parts = new Map(), weapons = new Map(), platforms = new Map();
+      const parts = new Map(), weapons = new Map(), templatesByPackage = new Map();
+      const main = configs.find(root => root.hasAttribute("package"))?.getAttribute("package");
+      const packageId = root => (root.getAttribute("package") ?? main ?? "").trim();
       for (const root of configs) {
-        const templates = new Map();
-        for (const node of root.querySelectorAll("MountTemplate")) addDefinition(templates, node, node);
+        const id = packageId(root);
+        if (!templatesByPackage.has(id)) templatesByPackage.set(id, new Map());
+        for (const node of root.querySelectorAll("MountTemplate")) addDefinition(templatesByPackage.get(id), node, node);
+      }
+      for (const root of configs) {
+        const templates = templatesByPackage.get(packageId(root));
         const common = root.querySelector("Defaults");
         const defaults = {};
         for (const node of [common, common?.querySelector("Visual")]) {
           for (const attr of node?.attributes || []) defaults[attr.name] = attr.value;
         }
         for (const node of root.children) {
-          if (node.tagName === "Platform") addDefinition(platforms, node, node);
-          if (node.tagName === "Weapon") addDefinition(weapons, node, node);
+          if (node.tagName === "Weapon") addDefinition(weapons, node, readPart(node, {}, templates));
           if (node.tagName === "Part") addDefinition(parts, node, readPart(node, defaults, templates));
         }
       }
-      if (!parts.size) throw new Error(tr("请选择包含 Part 的配置文件。", "Include at least one XML file with parts."));
-      return { parts, weapons, platforms };
+      if (!parts.size && !weapons.size) throw new Error(tr("请选择包含 Weapon 或 Part 的配置文件。", "Include a Weapon or Part."));
+      return { parts, weapons };
     }
 
     function xmlProject(config, target) {
-      const { parts: catalog, platforms } = config;
+      const catalog = config.parts;
       const parts = [], images = [], missing = new Set();
-      const canvasNode = platforms.get(target.getAttribute?.("platform"))?.querySelector("Canvas");
-      const canvas = canvasNode ? { w: Number(required(canvasNode, "w")), h: Number(required(canvasNode, "h")) } : { w: 640, h: 260 };
+      const canvas = target.canvas || { w: 640, h: 260 };
       if (![canvas.w, canvas.h].every(v => Number.isInteger(v) && v > 0)) throw new Error("Canvas w / h");
       const stack = new Set();
-      function place(id, parentIndex, path, socket) {
-        if (!catalog.has(id)) {
-          if (parentIndex === null) throw new Error(tr("缺少根部件 ", "Missing root part ") + id);
-          missing.add(id);
-          return;
-        }
-        if (stack.has(id)) throw new Error(tr("循环挂载 ", "Mount cycle at ") + id);
-        stack.add(id);
-        const part = structuredClone(catalog.get(id));
+      function place(definition, parentIndex, path, socket) {
+        if (stack.has(definition)) throw new Error(tr("循环挂载 ", "Mount cycle at ") + definition.id);
+        stack.add(definition);
+        const part = structuredClone(definition);
         part.parentIndex = parentIndex;
         part.mountPath = path;
         if (socket) part.socket = socket;
@@ -1288,19 +1301,15 @@
         }
         const index = parts.push(part) - 1;
         for (const mount of part.mounts) {
-          if (mount.childId) place(mount.childId, index, mount.path);
+          if (!mount.childId) continue;
+          const child = catalog.get(mount.childId);
+          if (child) place(child, index, mount.path);
+          else missing.add(mount.childId);
         }
-        stack.delete(id);
+        stack.delete(definition);
       }
-      if (target.tagName === "Weapon") {
-        for (const root of target.querySelectorAll("Root")) {
-          place(required(root, "part"), null, required(root, "path"), coordinates(root, "socket"));
-        }
-        if (!parts.length) throw new Error("Weapon · Root");
-      } else {
-        place(target.id, null, target.type, { x: canvas.w / 2, y: canvas.h / 2 });
-        parts[0].standalone = true;
-      }
+      place(target, null, "", target.socket || { x: canvas.w / 2, y: canvas.h / 2 });
+      parts[0].standalone = !target.weapon;
       return { parts, images, canvas, missing };
     }
 
@@ -1309,7 +1318,7 @@
     function loadXmlTarget() {
       const target = xmlCatalog.targets[el.xmlTarget.selectedIndex];
       const { parts, images, canvas, missing } = xmlProject(xmlCatalog, target);
-      const name = parts[0].standalone ? target.id : required(target, "id");
+      const name = target.id;
       Object.assign(state, {
         canvas, parts, rootSocket: { ...parts[0].socket }, selected: 0, activeImageIndex: 0, anchorIndex: -1,
         projectHandle: null, projectName: "", saveImageMode: "paths", projectRootUrl: "",
@@ -1336,7 +1345,7 @@
       const targets = [...config.weapons.values(), ...config.parts.values()];
       xmlCatalog = { ...config, targets, directory };
       el.xmlTarget.replaceChildren(...targets.map(target => new Option(
-        target.tagName === "Weapon" ? "Weapon · " + required(target, "id") : "Part · " + target.id)));
+        (target.weapon ? "Weapon · " : "Part · ") + target.id)));
       el.xmlPicker.hidden = false;
       loadXmlTarget();
     }
@@ -1373,27 +1382,32 @@
           const previous = node.hasAttribute("anchor") && coordinates(node, "anchor");
           if (!previous || vector(previous) !== vector(mount.anchor)) node.setAttribute("anchor", vector(mount.anchor));
         }
-        if (child && node.hasAttribute("defaultPart")) node.setAttribute("defaultPart", child.id);
+        if (child && node.hasAttribute("default")) node.setAttribute("default", child.id);
       } else {
-        node = newNode("Mount", { path: child.mountPath });
-        if (child.type !== child.mountPath) node.setAttribute("partType", child.type);
-        node.setAttribute("accepts", child.provides || child.type);
-        node.setAttribute("defaultPart", child.id);
+        if (!child.provides?.trim()) throw new Error(child.id + " · " + tr("缺少 tags", "Missing tags"));
+        node = newNode("Mount", { id: child.mountPath, accepts: child.provides, default: child.id });
         node.setAttribute("anchor", vector(child.anchor));
       }
       return node;
     }
 
     function partNode(part, index) {
-      const node = part.xml ? readXml(part.xml, "Part") : newNode("Part", {});
+      const weapon = isWeapon(part);
+      const kind = weapon ? "Weapon" : "Part";
+      const node = part.xml ? readXml(part.xml, kind) : newNode(kind, {});
       const defaults = part.defaults || {};
       function override(element, key, value, fallback) {
         if (value === fallback) element.removeAttribute(key);
         else element.setAttribute(key, value);
       }
       node.setAttribute("id", part.id);
-      override(node, "type", part.type, defaults.type);
-      override(node, "provides", part.provides || part.type, defaults.provides);
+      if (weapon) {
+        node.setAttribute("canvas", [state.canvas.w, state.canvas.h].join(","));
+        node.setAttribute("rootSocket", vector(rootSocket(part)));
+      } else {
+        override(node, "category", part.type || defaults.category || "", defaults.category || "");
+        override(node, "tags", part.provides, defaults.tags);
+      }
       let visual = node.querySelector("Visual");
       if (part.hasVisual) {
         const texture = textureFor(part);
@@ -1420,7 +1434,7 @@
       for (const element of [...node.children]) {
         const shared = element.tagName === "UseMounts";
         if (!shared && element.tagName !== "Mount") continue;
-        const mounts = part.mounts.filter(m => shared ? m.template === required(element, "template") : m.path === required(element, "path"));
+        const mounts = part.mounts.filter(m => shared ? m.template === required(element, "template") : m.path === required(element, "id"));
         const updated = mounts.map(m => {
           const result = mountNode(m, children.get(m.path));
           children.delete(m.path);
@@ -1454,17 +1468,13 @@
       const part = selectedPart();
       if (!part) return;
       const validKey = key => key && key !== "__empty" && !/[|;,:/~=]/.test(key);
-      if (![part.id, part.type, part.mountPath, ...(part.provides || part.type).split(",").map(t => t.trim())].every(validKey)) {
-        throw new Error(tr("请检查部件 ID、类型、挂点路径和标签。", "Check the part ID, type, path and tags."));
+      const keys = [part.id];
+      if (part.parentIndex !== null) keys.push(part.mountPath);
+      if (!keys.every(validKey) || (!isWeapon(part) && !part.provides?.split(",").some(t => t.trim()))) {
+        throw new Error(tr("请检查 ID、挂点 ID 和标签。", "Check the ID, mount ID and tags."));
       }
       const nodes = [];
-      if (part.parentIndex !== null) {
-        nodes.push(mountNode(incomingMount(part), part));
-      } else if (!part.standalone) {
-        if (part.type !== part.mountPath) throw new Error(tr("根部件的 type 必须与 path 相同。", "Root type must match its path."));
-        nodes.push(newNode("Canvas", state.canvas));
-        nodes.push(newNode("Root", { path: part.mountPath, part: part.id, socket: vector(rootSocket()) }));
-      }
+      if (part.parentIndex !== null) nodes.push(mountNode(incomingMount(part), part));
       nodes.push(partNode(part, state.selected));
       el.exportText.value = nodes.map(node => formatXml(node)).join("\n\n");
       setProjectStatus(tr("已生成 XML 片段。请在原配置文件中替换对应节点。", "XML ready. Replace the matching elements in their original files."));
@@ -2357,7 +2367,7 @@
           throw new Error(tr("工程 JSON 缺少有效的画布、部件或坐标数据。", "Invalid canvas, parts or coordinates in project JSON."));
         }
         for (const part of data.parts) {
-          if (part.xml != null) readXml(part.xml, "Part");
+          if (part.xml != null) readXml(part.xml, part.weapon ? "Weapon" : "Part");
           for (const mount of part.mounts || []) readXml(mount.xml, "Mount");
         }
         const images = migrateProjectImages(data);
@@ -2403,7 +2413,7 @@
       state.preview.fitted = false;
       state.rootSocket = { x: 209, y: 160 };
       state.parts = [
-        Object.assign(createPart("M4_receiver_std", "", "receiver", null, "receiver", 30), {
+        Object.assign(createPart("deep_m4", "", "", null, "", 30), {
           source: { x: 254, y: 370, w: 135, h: 96 },
           attachPoint: { x: 71, y: 47 }
         }),
@@ -2560,7 +2570,8 @@
       draw();
     };
     el.addPart.onclick = () => {
-      const part = createPart("new_part", "", "part_type", selectedPart() ? state.selected : null, "mount_path", 30);
+      const part = createPart("new_part", "", "", selectedPart() ? state.selected : null, "mount_id", 30);
+      part.provides = "part_tag";
       part.imageIndex = state.activeImageIndex;
       state.parts.push(part);
       selectPart(state.parts.length - 1);

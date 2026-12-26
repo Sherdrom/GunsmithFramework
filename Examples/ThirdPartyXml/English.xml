@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <infotexts language="English" nowhitespace="false">
   <entityname.gf_example_rifle>Gunsmith Example Rifle</entityname.gf_example_rifle>
-  <example.gunsmith.path.receiver>Receiver</example.gunsmith.path.receiver>
-  <example.gunsmith.path.top>Optic</example.gunsmith.path.top>
-  <example.gunsmith.part.example_receiver>Rifle receiver</example.gunsmith.part.example_receiver>
+  <example.gunsmith.slot.top>Optic</example.gunsmith.slot.top>
+  <example.gunsmith.category.sight>Sights</example.gunsmith.category.sight>
 </infotexts>
