@@ -10,6 +10,27 @@ namespace GunsmithClientTest;
 public sealed class GunsmithKeySettingTests
 {
     [Theory]
+    [InlineData("OpenKey", "F1", "3")]
+    [InlineData("QuickOpenKey", "Shift + F1", "Shift + 3")]
+    public void ButtonShowsThePendingShortcutWithoutChangingTheSavedKey(string id, string initial, string pending)
+    {
+        var setting = new GunsmithKeySetting(id, Keys.F1);
+        Assert.Equal(initial, setting.DisplayBinding.Value);
+        setting.PendingValue = "D3";
+        Assert.Equal(pending, setting.DisplayBinding.Value);
+        Assert.Equal(Keys.F1, setting.Binding.Key);
+        setting.Revert();
+        Assert.Equal(initial, setting.DisplayBinding.Value);
+        setting.PendingValue = "D3";
+        setting.Apply();
+        Assert.Equal("D3", setting.Value);
+        Assert.Equal(Keys.D3, setting.Binding.Key);
+        Assert.Equal(pending, setting.DisplayBinding.Value);
+        setting.ResetToDefault();
+        Assert.Equal(initial, setting.DisplayBinding.Value);
+    }
+
+    [Theory]
     [InlineData("F8")]
     [InlineData("MouseButton4")]
     public void OfficialKeyBindingLoadsSavesAndResets(string input)

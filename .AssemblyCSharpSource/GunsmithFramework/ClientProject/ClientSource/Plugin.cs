@@ -7,10 +7,12 @@ namespace GunsmithFramework;
 public partial class GunsmithFramework
 {
     private static GunsmithKeySetting? openKey, quickOpenKey;
+    private ISettingsService? settings;
+    private readonly ConditionalWeakTable<GUIComponent, object?> settingsRows = new();
 
     partial void InitializePlatform()
     {
-        var settings = PluginServiceProvider.GetService<ISettingsService>();
+        settings = PluginServiceProvider.GetService<ISettingsService>();
         var defaults = XElement.Load(Path.Combine(Package!.Dir, "ConfigClient.xml")).Element("Settings");
         GunsmithKeySetting Register(string name)
         {
@@ -21,6 +23,15 @@ public partial class GunsmithFramework
         }
         openKey = Register("OpenKey");
         quickOpenKey = Register("QuickOpenKey");
+        settings.OverrideUI = content =>
+        {
+            var header = new GUITextBlock(new RectTransform((1f, 0.06f), content.RectTransform),
+                TextManager.Get("GunsmithFramework.OpenKey.DisplayCategory").Fallback("Gunsmith Framework"),
+                font: GUIStyle.SubHeadingFont, textAlignment: Alignment.CenterLeft);
+            settingsRows.Add(header, null);
+            settingsRows.Add(openKey.AddRow(content), null);
+            settingsRows.Add(quickOpenKey.AddRow(content), null);
+        };
         GunsmithApi.Initialize();
         GunsmithQuickPartItemSpawner.BeginQuickSlotMutation = GunsmithHiddenQuickSlotsPatch.BeginQuickSlotMutation;
         GunsmithQuickPartItemSpawner.EndQuickSlotMutation = GunsmithHiddenQuickSlotsPatch.EndQuickSlotMutation;
@@ -54,6 +65,10 @@ public partial class GunsmithFramework
 
     partial void DisposePlatform()
     {
+        if (settings != null) { settings.OverrideUI = null; }
+        settings = null;
+        foreach (var (row, _) in settingsRows) { row.RectTransform.Parent = null; }
+        settingsRows.Clear();
         openKey?.Revert();
         openKey = quickOpenKey = null;
         GunsmithApi.Dispose();
@@ -62,7 +77,7 @@ public partial class GunsmithFramework
 
 internal sealed class GunsmithKeySetting : StringSetting
 {
-    private static GUIButton? listening;
+    private static GunsmithKeySetting? listening;
     private readonly KeyOrMouse defaultKey;
     internal KeyOrMouse Binding { get; private set; }
 
@@ -91,9 +106,21 @@ internal sealed class GunsmithKeySetting : StringSetting
     public override void Apply()
     {
         base.Apply();
-        Binding = Enum.TryParse(Value, out Keys key) ? new KeyOrMouse(key) :
-            Enum.TryParse(Value, out MouseButton mouse) ? new KeyOrMouse(mouse) : defaultKey;
+        Binding = ParseBinding(Value);
         listening = null;
+    }
+
+    private KeyOrMouse ParseBinding(string value) =>
+        Enum.TryParse(value, out Keys key) ? new KeyOrMouse(key) :
+        Enum.TryParse(value, out MouseButton mouse) ? new KeyOrMouse(mouse) : defaultKey;
+
+    internal LocalizedString DisplayBinding
+    {
+        get
+        {
+            var name = ParseBinding(PendingValue).Name;
+            return Identifier == "QuickOpenKey" ? "Shift + " + name : name;
+        }
     }
 
     public override void Revert()
@@ -102,22 +129,30 @@ internal sealed class GunsmithKeySetting : StringSetting
         listening = null;
     }
 
-    public override void CreateUI()
+    internal GUILayoutGroup AddRow(GUIFrame content)
     {
-        MainUI = new GUIFrame(new RectTransform((1f, 0.1f), null), style: null);
-        _ = new GUITextBlock(new RectTransform((0.65f, 1f), MainUI.RectTransform), Label, font: GUIStyle.SmallFont);
-        var button = new GUIButton(new RectTransform((0.35f, 1f), MainUI.RectTransform, Anchor.TopRight),
-            PendingValue, style: "GUITextBoxNoIcon") { ToolTip = ToolTip! };
-        button.OnClicked = (btn, _) =>
+        listening = null;
+        var row = new GUILayoutGroup(new RectTransform((1f, 0.07f), content.RectTransform),
+            isHorizontal: true, childAnchor: Anchor.CenterLeft) { Stretch = true };
+        _ = new GUITextBlock(new RectTransform((0.6f, 1f), row.RectTransform), Label,
+            textAlignment: Alignment.CenterLeft) { ToolTip = ToolTip!, AutoScaleHorizontal = true };
+        var button = new GUIButton(new RectTransform((0.4f, 1f), row.RectTransform),
+            DisplayBinding, style: "GUITextBoxNoIcon") { ToolTip = ToolTip! };
+        button.TextBlock.AutoScaleHorizontal = true;
+        button.OnClicked = (_, _) =>
         {
-            listening = listening == btn ? null : btn;
+            listening = listening == this ? null : this;
             return true;
         };
-        _ = new GUICustomComponent(new RectTransform(Vector2.Zero, MainUI.RectTransform), onUpdate: (_, _) =>
+        string? displayed = PendingValue;
+        _ = new GUICustomComponent(new RectTransform(Vector2.Zero, row.RectTransform), onUpdate: (_, _) =>
         {
-            if (listening == button)
+            button.Enabled = CanClientEdit;
+            if (listening == this && !button.Enabled) { listening = null; }
+            if (listening == this)
             {
-                Keys key = PlayerInput.GetKeyboardState.GetPressedKeys().FirstOrDefault(PlayerInput.KeyHit);
+                Keys key = PlayerInput.GetKeyboardState.GetPressedKeys().FirstOrDefault(k =>
+                    k is not (Keys.LeftShift or Keys.RightShift) && PlayerInput.KeyHit(k));
                 if (key != Keys.None)
                 {
                     if (key != Keys.Escape) { PendingValue = key.ToString(); }
@@ -139,8 +174,12 @@ internal sealed class GunsmithKeySetting : StringSetting
                     }
                 }
             }
-            button.Selected = listening == button;
-            button.Text = button.Selected ? "..." : PendingValue;
-        });
+            button.Selected = listening == this;
+            string? next = button.Selected ? null : PendingValue;
+            if (displayed == next) { return; }
+            displayed = next;
+            button.Text = button.Selected ? TextManager.Get("GunsmithFramework.PressKey") : DisplayBinding;
+        }) { IgnoreLayoutGroups = true };
+        return row;
     }
 }
