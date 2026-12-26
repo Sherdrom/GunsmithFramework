@@ -7,32 +7,26 @@
 <script>
 const editor = document.querySelector("#editor");
 const result = document.querySelector("#result");
-const xml = `<GunsmithConfig id="example" autoBindItems="true">
-  <Platform id="test"><Canvas w="320" h="180"/><RootSlot path="receiver"/><RootSlot path="grip"/></Platform>
-  <Weapon id="rifle" platform="test">
-    <Root path="receiver" part="body" socket="100,60"/>
-    <Root path="grip" part="grip" socket="25,30"/>
-    <QuickSlotBinding key="optic" slot="2"/>
-  </Weapon>
-  <Defaults type="receiver" provides="body"><Visual texture="%ModDir%/a&amp;b.png" scale="2"/></Defaults>
-  <Part id="body">
-    <Visual source="1,2,30,15" relativeOffset="-5,4"/>
+const xml = `<GunsmithConfig package="example">
+  <Weapon id="rifle" canvas="320,180" rootSocket="100,60">
+    <Visual texture="%ModDir%/body.png" source="1,2,30,15" relativeOffset="-5,4" scale="2"/>
+    <QuickSlot key="optic" slot="2"/>
     <UseMounts template="top"/>
-  </Part>
+    <Mount id="grip" accepts="grip" default="grip" anchor="-35,-17"/>
+  </Weapon>
+  <Defaults><Visual texture="%ModDir%/a&amp;b.png"/></Defaults>
   <MountTemplate id="top">
-    <Mount path="rail" accepts="rail" defaultPart="rail" anchor="3,-1"/>
+    <Mount id="rail" accepts="rail" default="rail" anchor="3,-1"/>
   </MountTemplate>
-  <Part id="rail" type="rail" provides="rail">
-    <Item virtual="true"/>
-    <Mount path="top" partType="sight" accepts="scope" defaultPart="scope" anchor="7,0" visualOrder="4">
-      <Quick key="optic"/>
-    </Mount>
+  <Part id="rail" tags="rail" virtual="true">
+    <Mount id="top" accepts="scope" default="scope" empty="cap" anchor="7,0" order="4" quick="optic"/>
   </Part>
-  <Part id="scope" type="sight" provides="scope">
+  <Part id="scope" tags="scope" category="sight">
     <Stats Ergonomics="-2"/>
     <Visual source="0,0,8,6" attachPoint="4,1" scale="0.5"/>
   </Part>
-  <Part id="grip" type="grip" provides="grip"/>
+  <Part id="cap" tags="scope" virtual="true"/>
+  <Part id="grip" tags="grip"/>
 </GunsmithConfig>`;
 
 function check(condition, message) {
@@ -52,14 +46,35 @@ editor.onload = async () => {
       return new DOMParser().parseFromString("<Test>" + field("exportText").value + "</Test>", "application/xml");
     };
     const language = field("language").value;
+    const mode = key => app.document.querySelector(`[data-mode="${key}"]`);
+    check(field("modeLabel").textContent === mode("source").textContent, "initial mode matches button");
+    mode("root").click();
+    for (const lang of ["zh-CN", "en", "zh-CN"]) {
+      change("language", lang);
+      const label = lang === "en" ? "Pick rootSocket" : "取 rootSocket";
+      check(mode("root").textContent === label && field("modeLabel").textContent === label, "localized rootSocket mode");
+      const hint = app.document.querySelector(".mode-grid + .hint").textContent;
+      const legend = app.document.querySelector(".legend");
+      check([...legend.children].map(el => el.textContent).join() === "rootSocket,attachPoint,anchor", "legend");
+      check(["source", "attachPoint", "rootSocket", "anchor"].every(key => hint.includes(key)), "mode hint");
+      check(legend.scrollWidth <= legend.clientWidth, "legend overflow");
+      for (const axis of ["X", "Y"]) {
+        check(field("root" + axis).previousElementSibling.textContent === "rootSocket " + axis.toLowerCase(), "rootSocket axis");
+      }
+      check(field("parentIndex").options[0].textContent === (lang === "en" ? "No parent" : "无父级"), "parent label");
+    }
+    field("loadM4Example").click();
+    check(output().querySelector('Weapon[id="my_carbine"] > Mount[default="my_barrel"]'), "generic example");
     await app.openConfigs([new File([xml], "test.xml")]);
     app.selectPart(0);
     const layouts = app.computeLayouts();
     check(layouts[0].x === 95 && layouts[0].y === 64, "relativeOffset must not scale");
     check(layouts[1].x === 101 && layouts[1].y === 62, "scaled parent anchor");
     check(layouts[2].x === 106 && layouts[2].y === 61.5, "virtual parent and scaled attachPoint");
-    check(layouts[3].x === 25 && layouts[3].y === 30, "independent root sockets");
-    check(output().querySelector("UseMounts") && !output().querySelector("Visual").hasAttribute("texture"), "keep compact XML");
+    check(layouts[3].x === 25 && layouts[3].y === 30, "second top-level Mount");
+    const weapon = output().querySelector("Weapon");
+    check(weapon.getAttribute("canvas") === "320,180" && weapon.getAttribute("rootSocket") === "100,60", "weapon coordinates");
+    check(weapon.querySelector("UseMounts") && weapon.querySelector('QuickSlot[key="optic"][slot="2"]'), "template and quick slot");
     change("anchorTarget", "0");
     change("anchorX", "0");
     change("language", "en");
@@ -69,8 +84,9 @@ editor.onload = async () => {
     check(app.computeLayouts()[0].x === 95 && !output().querySelector("Visual").hasAttribute("relativeOffset"), "exclusive positioning");
     app.selectPart(2);
     const scope = output();
-    check(scope.querySelector("Mount > Quick") && scope.querySelector("Part > Stats"), "keep Quick and Stats");
-    check(scope.querySelector("Mount").getAttribute("visualOrder") === "4", "keep mount order");
+    check(scope.querySelector('Mount[id="top"][quick="optic"][order="4"][default="scope"][empty="cap"]'), "keep Mount attributes");
+    check(scope.querySelector('Part[tags="scope"][category="sight"] > Stats'), "keep tags, category and Stats");
+    check(!scope.querySelector("Visual").hasAttribute("texture"), "inherit texture from Defaults");
     change("texture", '%ModDir%/a&"b.png');
     check(output().querySelector("Visual").getAttribute("texture") === field("texture").value, "XML escaping");
     change("language", "zh-CN");

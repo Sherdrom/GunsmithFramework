@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>GunSmith Anchor Editor</title>
+  <title>Gunsmith Anchor Editor</title>
   <style>
     :root {
       color-scheme: dark;
@@ -193,6 +193,8 @@
       margin-top: 8px;
     }
 
+    .mode-row { grid-template-columns: minmax(0, 100px) max-content; }
+
     .mode-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -298,12 +300,15 @@
     }
 
     .legend {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 6px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 4px;
       color: var(--muted);
       font-size: 12px;
     }
+
+    .legend span { white-space: nowrap; }
 
     .dot {
       display: inline-block;
@@ -321,6 +326,8 @@
     @media (max-width: 1180px) {
       main { grid-template-columns: 236px minmax(300px, 1fr) 300px; }
       .canvas-wrap { padding: 6px; }
+      .legend { font-size: 11px; }
+      .mode-grid button { font-size: 12px; padding-inline: 3px; }
     }
     @media (max-width: 880px) {
       main { grid-template-columns: minmax(0, 1fr); height: auto; }
@@ -331,7 +338,7 @@
 </head>
 <body>
   <header>
-    <h1>GunSmith Anchor Editor</h1>
+    <h1>Gunsmith Anchor Editor</h1>
     <select id="language" aria-label="界面语言 / Language">
       <option value="zh-CN">简体中文</option>
       <option value="en">English</option>
@@ -376,16 +383,16 @@
       </div>
 
       <div class="group">
-        <div class="row"><label data-en="Mode">模式</label><span id="modeLabel" data-en="Select source">框选 source</span></div>
+        <div class="row mode-row"><label data-en="Mode">模式</label><span id="modeLabel">框选 source</span></div>
         <div class="mode-grid">
-          <button data-mode="source" class="active" data-en="Select source">框 source</button>
+          <button data-mode="source" class="active" data-en="Select source">框选 source</button>
           <button data-mode="attach" data-en="Pick attachPoint">取 attachPoint</button>
-          <button data-mode="root" data-en="Pick socket">取 socket</button>
+          <button data-mode="root" data-en="Pick rootSocket">取 rootSocket</button>
           <button data-mode="anchor" data-en="Pick anchor">取 anchor</button>
           <button data-mode="pan" data-en="Pan">移动视图</button>
           <button id="fitImage" data-en="Fit image">适配图片</button>
         </div>
-        <p class="hint" data-en="Use the top canvas for cropping and attachment points, the lower one for sockets and anchors. Nudge with arrows, hold Shift for larger steps.">在上图框选裁切区或取连接点，在下图取根坐标或挂点。方向键微调，Shift 加速。</p>
+        <p class="hint" data-en="Select source and pick attachPoint on the top image. Pick the weapon’s rootSocket and each Mount’s anchor in the preview below. Use arrow keys to nudge, or Shift + arrows for steps of 10.">在上图框选 source、拾取 attachPoint。在下方预览中拾取枪身的 rootSocket 和挂点的 anchor。方向键微调，按住 Shift 每次移动 10。</p>
       </div>
 
       <div class="group">
@@ -400,17 +407,17 @@
           </select>
         </div>
         <div class="legend">
-          <span><i class="dot blue"></i>root</span>
-          <span><i class="dot green"></i>attach</span>
+          <span><i class="dot blue"></i>rootSocket</span>
+          <span><i class="dot green"></i>attachPoint</span>
           <span><i class="dot orange"></i>anchor</span>
         </div>
       </div>
 
       <div class="group">
-        <div class="row"><label data-en="Canvas width">画布宽</label><input id="canvasW" type="number" value="640"></div>
-        <div class="row"><label data-en="Canvas height">画布高</label><input id="canvasH" type="number" value="260"></div>
-        <div class="row"><label>socket x</label><input id="rootX" type="number" step="any" value="209"></div>
-        <div class="row"><label>socket y</label><input id="rootY" type="number" step="any" value="160"></div>
+        <div class="row"><label for="canvasW" data-en="canvas width">canvas 宽</label><input id="canvasW" type="number" value="640"></div>
+        <div class="row"><label for="canvasH" data-en="canvas height">canvas 高</label><input id="canvasH" type="number" value="260"></div>
+        <div class="row"><label for="rootX">rootSocket x</label><input id="rootX" type="number" step="any" value="209"></div>
+        <div class="row"><label for="rootY">rootSocket y</label><input id="rootY" type="number" step="any" value="160"></div>
       </div>
 
     </section>
@@ -429,7 +436,7 @@
     </section>
 
     <section class="right">
-      <div class="panel-title" data-en="Parts">部件</div>
+      <div class="panel-title" data-en="Weapon and parts">武器与部件</div>
       <div class="group">
         <div id="partList" class="list"></div>
       </div>
@@ -439,31 +446,31 @@
           <button id="addPart" class="primary" data-en="Add part">新增部件</button>
           <button id="duplicatePart" data-en="Duplicate">复制部件</button>
           <button id="deletePart" class="danger" data-en="Delete part">删除部件</button>
-          <button id="loadM4Example" data-en="M4 example">填入 M4 示例</button>
+          <button id="loadM4Example" data-en="Load example">载入装配示例</button>
         </div>
       </div>
 
       <div class="group">
         <div class="row"><label>id</label><input id="partId"></div>
-        <div class="row"><label data-en="Project label">名称</label><input id="partName"></div>
+        <div class="row"><label data-en="Project label">工程内名称</label><input id="partName"></div>
         <div class="row"><label>category</label><input id="partType"></div>
         <div class="row"><label>tags</label><input id="provides" placeholder="tag1,tag2"></div>
         <div class="row"><label>Visual</label><input id="hasVisual" type="checkbox" checked></div>
         <div class="row"><label data-en="Sprite">图片</label><select id="partImageIndex"></select></div>
-        <div class="row"><label>texture</label><input id="texture" placeholder="%ModDir%/GunSmith/parts.png"></div>
-        <div class="row"><label data-en="Parent">父部件</label><select id="parentIndex"></select></div>
-        <div class="row"><label>Mount id</label><input id="mountPath" placeholder="barrel / handguard / top_rail"></div>
+        <div class="row"><label for="texture">texture</label><input id="texture" placeholder="%ModDir%/Sprites/parts.png"></div>
+        <div class="row"><label for="parentIndex" data-en="Parent">父级</label><select id="parentIndex"></select></div>
+        <div class="row"><label for="mountPath">Mount id</label><input id="mountPath" placeholder="optic"></div>
         <div class="row"><label>order</label><input id="order" type="number"></div>
         <div class="row"><label>scale</label><input id="scale" type="number" min="0" step="any"></div>
         <div class="field-pair">
-          <div class="pair-label" data-en="Source origin x / y">source 起点 x / y</div>
+          <div class="pair-label" data-en="source origin x / y">source 起点 x / y</div>
           <div class="row tight">
             <input id="sourceX" type="number" placeholder="source x">
             <input id="sourceY" type="number" placeholder="source y">
           </div>
         </div>
         <div class="field-pair">
-          <div class="pair-label" data-en="Source size w / h">source 尺寸 w / h</div>
+          <div class="pair-label" data-en="source size w / h">source 尺寸 w / h</div>
           <div class="row tight">
             <input id="sourceW" type="number" placeholder="source w">
             <input id="sourceH" type="number" placeholder="source h">
@@ -483,8 +490,8 @@
           <div class="row"><label data-en="Edit anchor">编辑挂点</label><select id="anchorTarget"></select></div>
           <div class="pair-label">Mount.anchor x / y</div>
           <div class="row tight">
-            <input id="anchorX" type="number" step="any" placeholder="x">
-            <input id="anchorY" type="number" step="any" placeholder="y">
+            <input id="anchorX" type="number" step="any" placeholder="anchor x">
+            <input id="anchorY" type="number" step="any" placeholder="anchor y">
           </div>
         </div>
         <div class="buttons">
@@ -540,7 +547,7 @@
       anchorIndex: -1,
       selected: 0,
       parts: [
-        createPart("deep_m4", "", "", null, "", 30)
+        createPart("my_carbine", "", "", null, "", 30)
       ],
       drag: null
     };
@@ -1082,7 +1089,7 @@
         state.parts.forEach((child, i) => { if (child.parentIndex === index) visit(i); });
       }
       visit(state.selected);
-      el.parentIndex.innerHTML = `<option value="">root</option>` + state.parts
+      el.parentIndex.innerHTML = `<option value="">${tr("无父级", "No parent")}</option>` + state.parts
         .map((candidate, index) => descendants.has(index) ? "" : `<option value="${index}">${escapeHtml(candidate.id)}</option>`)
         .join("");
       el.parentIndex.value = part.parentIndex === null ? "" : String(part.parentIndex);
@@ -1098,6 +1105,8 @@
       el.hasVisual.checked = part.hasVisual;
       el.texture.value = textureFor(part);
       el.position.value = part.relativeOffset ? "relativeOffset" : "attachPoint";
+      el.attachX.placeholder = el.position.value + " x";
+      el.attachY.placeholder = el.position.value + " y";
       for (const control of [el.texture, el.partImageIndex, el.order, el.scale, el.sourceX, el.sourceY, el.sourceW,
           el.sourceH, el.attachX, el.attachY, el.position]) control.disabled = !part.hasVisual;
       el.anchorTarget.replaceChildren(new Option(part.parentIndex === null ? "—" : tr("父挂点", "Parent mount"), "-1"));
@@ -1234,10 +1243,10 @@
         if (!["Mount", "UseMounts"].includes(child.tagName)) continue;
         const template = child.tagName === "UseMounts" ? required(child, "template") : null;
         const mounts = template ? templates.get(template)?.children : [child];
-        if (!mounts?.length) throw new Error(id + " · MountTemplate " + template);
+        if (!mounts?.length) throw new Error(id + tr(" · 缺失或为空的 MountTemplate ", " · Missing or empty MountTemplate ") + template);
         for (const mount of mounts) {
           const path = required(mount, "id");
-          if (mount.tagName !== "Mount" || part.mounts.some(m => m.path === path)) throw new Error(id + " · Mount " + path);
+          if (mount.tagName !== "Mount" || part.mounts.some(m => m.path === path)) throw new Error(id + tr(" · 无效或重复的 Mount id ", " · Invalid or duplicate Mount id ") + path);
           part.mounts.push({
             path, template, xml: xmlText(mount),
             anchor: mount.hasAttribute("anchor") ? coordinates(mount, "anchor") : null,
@@ -1284,7 +1293,9 @@
       const catalog = config.parts;
       const parts = [], images = [], missing = new Set();
       const canvas = target.canvas || { w: 640, h: 260 };
-      if (![canvas.w, canvas.h].every(v => Number.isInteger(v) && v > 0)) throw new Error("Canvas w / h");
+      if (![canvas.w, canvas.h].every(v => Number.isInteger(v) && v > 0)) {
+        throw new Error(tr("Weapon 的 canvas 宽高必须为正整数。", "Weapon canvas width and height must be positive integers."));
+      }
       const stack = new Set();
       function place(definition, parentIndex, path, socket) {
         if (stack.has(definition)) throw new Error(tr("循环挂载 ", "Mount cycle at ") + definition.id);
@@ -1318,7 +1329,7 @@
     function loadXmlTarget() {
       const target = xmlCatalog.targets[el.xmlTarget.selectedIndex];
       const { parts, images, canvas, missing } = xmlProject(xmlCatalog, target);
-      const name = target.id;
+      const name = el.xmlTarget.selectedOptions[0].textContent;
       Object.assign(state, {
         canvas, parts, rootSocket: { ...parts[0].socket }, selected: 0, activeImageIndex: 0, anchorIndex: -1,
         projectHandle: null, projectName: "", saveImageMode: "paths", projectRootUrl: "",
@@ -1328,8 +1339,8 @@
       state.legacyProject = false;
       el.exportText.value = "";
       loadImageEntries(images, () => {
-        setProjectStatus(name + " · " + parts.length + tr(" 个部件。", " parts. ") + imageLoadStatusSuffix() +
-          (missing.size ? tr(" 未载入 ", " Missing parts ") + [...missing].join(", ") : ""));
+        setProjectStatus(name + " · " + parts.length + tr(" 个节点。", " nodes. ") + imageLoadStatusSuffix() +
+          (missing.size ? tr(" 未找到默认部件 ", " Missing default parts ") + [...missing].join(", ") : ""));
         if (activeImageEntry()?.image) fitImage();
         else draw();
       });
@@ -1428,7 +1439,7 @@
       }
       const children = new Map();
       for (const child of state.parts.filter(p => p.parentIndex === index)) {
-        if (children.has(child.mountPath)) throw new Error(tr("挂点路径重复 ", "Duplicate mount path ") + child.mountPath);
+        if (children.has(child.mountPath)) throw new Error(tr("Mount id 重复 ", "Duplicate Mount id ") + child.mountPath);
         children.set(child.mountPath, child);
       }
       for (const element of [...node.children]) {
@@ -1471,7 +1482,7 @@
       const keys = [part.id];
       if (part.parentIndex !== null) keys.push(part.mountPath);
       if (!keys.every(validKey) || (!isWeapon(part) && !part.provides?.split(",").some(t => t.trim()))) {
-        throw new Error(tr("请检查 ID、挂点 ID 和标签。", "Check the ID, mount ID and tags."));
+        throw new Error(tr("请检查 id、Mount id 和 Part 的 tags。", "Check id, Mount id and Part tags."));
       }
       const nodes = [];
       if (part.parentIndex !== null) nodes.push(mountNode(incomingMount(part), part));
@@ -2413,33 +2424,33 @@
       state.preview.fitted = false;
       state.rootSocket = { x: 209, y: 160 };
       state.parts = [
-        Object.assign(createPart("deep_m4", "", "", null, "", 30), {
+        Object.assign(createPart("my_carbine", "", "", null, "", 30), {
           source: { x: 254, y: 370, w: 135, h: 96 },
           attachPoint: { x: 71, y: 47 }
         }),
-        Object.assign(createPart("AR_barrel_std", "", "barrel", 0, "barrel", 20), {
+        Object.assign(createPart("my_barrel", "", "barrel", 0, "barrel", 20), {
           source: { x: 147, y: 688, w: 214, h: 56 },
           attachPoint: { x: 2, y: 40 },
           anchor: { x: 62, y: -3 }
         }),
-        Object.assign(createPart("AR_handguard_std", "", "handguard", 0, "handguard", 40), {
+        Object.assign(createPart("my_handguard", "", "handguard", 0, "handguard", 40), {
           source: { x: 255, y: 502, w: 112, h: 43 },
           attachPoint: { x: 1, y: 21 },
           anchor: { x: 62, y: -3 }
         }),
-        Object.assign(createPart("AR_grip_std", "", "pistol_grip", 0, "pistol_grip", 50), {
+        Object.assign(createPart("my_grip", "", "pistol_grip", 0, "pistol_grip", 50), {
           source: { x: 256, y: 585, w: 57, h: 63 },
           attachPoint: { x: 54, y: 2 },
           anchor: { x: -26, y: 27 }
         }),
-        Object.assign(createPart("AR_stock_std", "", "stock", 0, "stock", 10), {
+        Object.assign(createPart("my_stock", "", "stock", 0, "stock", 10), {
           source: { x: 256, y: 271, w: 113, h: 84 },
           attachPoint: { x: 111, y: 15 },
           anchor: { x: -68, y: 0 }
         })
       ];
       if (!state.images.length) {
-        for (const part of state.parts) part.texture = "%ModDir%/weapon/gunsmith/gunsmith_test_rifle.png";
+        for (const part of state.parts) part.texture = "%ModDir%/Sprites/parts.png";
       }
       state.selected = 0;
       draw();
