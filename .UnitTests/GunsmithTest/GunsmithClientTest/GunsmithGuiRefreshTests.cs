@@ -17,6 +17,48 @@ public sealed class GunsmithGuiRefreshTests : IDisposable
     public GunsmithGuiRefreshTests() => AssemblyLoadContext.Default.Resolving += ResolveGameDependency;
     public void Dispose() => AssemblyLoadContext.Default.Resolving -= ResolveGameDependency;
 
+    [Fact]
+    public void InventoryChangesUpdateAvailabilityWithoutResettingSelectionOrOtherRestrictions()
+    {
+        using var patches = new RefreshPatches("RefreshPartList", "RefreshPartDetailPanel", "RebuildPreviewPanel");
+        var slot = Assert.Single(GunsmithGui.ParseSpec(Spec("old")).Slots);
+        var part = slot.Parts[1] with { ItemIdentifier = "barrel_item", Status = "missing" };
+        slot.Parts[1] = part;
+        slot.Parts.Add(part with { Id = "exclusive", Status = "exclusive" });
+        slot.Parts.Add(part with { Id = "incompatible", Status = "incompatible" });
+        slot.Parts.Add(part with { Id = "disabled", Status = "disabled" });
+        slot.Parts.Add(part with { Id = "virtual", Status = "available", ItemIdentifier = "" });
+        var other = slot with { Path = "other", Parts = [part] };
+        Set("activeSlots", new List<GunsmithGui.GunsmithGuiSlot> { slot, other });
+        Set("selectedSlot", slot.Path);
+        Set("selectedPartId", part.Id);
+        try
+        {
+            var inventory = new HashSet<Identifier> { "barrel_item".ToIdentifier() };
+            GunsmithGui.RefreshAvailability(inventory);
+            Assert.Equal(new[] { "RefreshPartList", "RefreshPartDetailPanel" }, Calls);
+            Assert.True(slot.Parts[1].IsActionable);
+            Assert.True(other.Parts[0].IsActionable);
+            Assert.Equal(part.Id, Get("selectedPartId"));
+            Assert.Equal(slot.Path, Get("selectedSlot"));
+
+            Calls.Clear();
+            inventory.Add("unrelated".ToIdentifier());
+            GunsmithGui.RefreshAvailability(inventory);
+            Assert.Empty(Calls);
+            inventory.Remove("barrel_item".ToIdentifier());
+            GunsmithGui.RefreshAvailability(inventory);
+            Assert.Equal(new[] { "RefreshPartList", "RefreshPartDetailPanel" }, Calls);
+            Assert.False(other.Parts[0].IsActionable);
+            Assert.Equal(new[] { "available", "missing", "exclusive", "incompatible", "disabled", "available" },
+                slot.Parts.Select(p => p.Status));
+        }
+        finally
+        {
+            GunsmithGui.Reset();
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

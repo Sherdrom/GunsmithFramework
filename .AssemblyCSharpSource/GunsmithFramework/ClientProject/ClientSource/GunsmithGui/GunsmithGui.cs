@@ -28,6 +28,7 @@ namespace GunsmithFramework
         private static GunsmithStats activeWeaponStats = GunsmithStats.Empty;
         private static bool activeQuickMode;
         private static bool pendingPartsRefresh;
+        private static bool pendingInventoryRefresh;
         private static QuickOverlayFrame? quickOverlayFrame;
         private static bool suppressQuickUninstallRelease;
         private static readonly HashSet<string> warnedQuickAnchorPaths = new(StringComparer.Ordinal);
@@ -666,6 +667,7 @@ namespace GunsmithFramework
             activeWeaponStats = GunsmithStats.Empty;
             activeQuickMode = false;
             pendingPartsRefresh = false;
+            pendingInventoryRefresh = false;
             quickOverlayFrame = null;
             suppressQuickUninstallRelease = false;
             warnedQuickAnchorPaths.Clear();
@@ -696,6 +698,7 @@ namespace GunsmithFramework
             activeWeaponStats = GunsmithStats.Empty;
             activeQuickMode = false;
             pendingPartsRefresh = false;
+            pendingInventoryRefresh = false;
             quickOverlayFrame = null;
             suppressQuickUninstallRelease = false;
             warnedQuickAnchorPaths.Clear();
@@ -741,6 +744,39 @@ namespace GunsmithFramework
             return quickOverlayFrame.TryHandleDraggingRelease();
         }
 
+        [HarmonyPostfix, HarmonyPatch(typeof(Inventory), nameof(Inventory.NotifyItemComponentsOfChange))]
+        private static void OnInventoryChanged(Inventory __instance)
+        {
+            // Nested containers propagate this notification up to the character inventory.
+            if (activeWindow != null && !activeQuickMode && __instance.Owner is Character actor && actor == Character.Controlled)
+            {
+                pendingInventoryRefresh = true;
+            }
+        }
+
+        internal static void RefreshAvailability(IReadOnlySet<Identifier> available)
+        {
+            foreach (var slot in activeSlots)
+            {
+                bool changed = false;
+                for (int i = 0; i < slot.Parts.Count; i++)
+                {
+                    var part = slot.Parts[i];
+                    if (part.Status is not ("available" or "missing") || IsPartInstalled(slot, part) ||
+                        string.IsNullOrEmpty(part.ItemIdentifier)) { continue; }
+                    string status = available.Contains(part.ItemIdentifier.ToIdentifier()) ? "available" : "missing";
+                    if (status == part.Status) { continue; }
+                    slot.Parts[i] = part with { Status = status };
+                    changed = true;
+                }
+                if (changed && slot.Path == selectedSlot && !pendingPartsRefresh)
+                {
+                    RefreshPartList(slot);
+                    RefreshPartDetailPanel(slot);
+                }
+            }
+        }
+
         internal static void RefreshWindow()
         {
             if (activeWindow == null) { return; }
@@ -756,6 +792,11 @@ namespace GunsmithFramework
             }
             try
             {
+                if (pendingInventoryRefresh && !activeQuickMode && activeItem != null && Character.Controlled is { } actor)
+                {
+                    pendingInventoryRefresh = false;
+                    RefreshAvailability(GunsmithRuntime.AvailableParts(actor, activeItem));
+                }
                 // Rebuild before GUI.Update collects this frame's controls, not inside a click callback.
                 if (pendingPartsRefresh && !activeQuickMode)
                 {

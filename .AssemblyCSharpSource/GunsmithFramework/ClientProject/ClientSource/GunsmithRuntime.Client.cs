@@ -91,13 +91,15 @@ internal static partial class GunsmithRuntime
         RefreshInternal(item, BuildSpec(item, state, quick), quick);
     }
 
+    internal static HashSet<Identifier> AvailableParts(Character actor, Item weapon)
+        => InventoryItems(actor, weapon).Select(i => i.Prefab.Identifier).ToHashSet();
+
     private static GunsmithGuiSpec BuildSpec(Item item, GunsmithSelection state, bool quick)
     {
         var platform = state.Platform;
         var quickSlots = state.QuickSlots().OrderBy(q => q.Slot).ToArray();
         var slots = new List<GunsmithGuiSlot>();
-        var available = !quick && Character.Controlled is { } actor
-            ? InventoryItems(actor, item).Select(i => i.Prefab.Identifier).ToHashSet() : null;
+        var available = !quick && Character.Controlled is { } actor ? AvailableParts(actor, item) : null;
 
         string Name(string path) => state.MountAt(path)?.NameKey ?? platform.Name(Leaf(path));
         bool Hidden(string path) => platform.RootSlots.Any(r => r.Hidden && r.Path == path);
