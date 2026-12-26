@@ -9,10 +9,27 @@ namespace GunsmithFramework
         private static readonly ConcurrentDictionary<Identifier, byte> WeaponTags = new();
         public static bool IsReady { get; private set; }
 
+        private const string ReloadKey = "GunsmithFramework.Client.Resolve";
+        private static readonly Func<string, object[], object?> resolver = (name, args) => name switch
+        {
+            ReloadDepthBridgeHookName => ResolveReloadDepthBridge(args),
+            GunsmithQuickAttachmentTransformService.ReloadBridgeHookName => GunsmithQuickAttachmentTransformService.ResolveReloadBridge(args),
+            _ => null
+        };
+
+        internal static object? CallReloadBridge(string hookName, params object[] args)
+        {
+            var active = AppDomain.CurrentDomain.GetData(ReloadKey) as Func<string, object[], object?>;
+            return active == resolver ? null : active?.Invoke(hookName, args);
+        }
+
         public static void Initialize()
         {
             lock (stateLock) { IsReady = true; }
+            AppDomain.CurrentDomain.SetData(ReloadKey, resolver);
         }
+
+        internal static void ClearWeaponTags() => WeaponTags.Clear();
 
         public static void RegisterWeaponTags(string tagSpec)
         {
@@ -30,6 +47,9 @@ namespace GunsmithFramework
                (WeaponTags.Keys.Any(item.HasTag) && !item.Prefab.BrokenSprites.Any(broken => broken.Sprite == active));
 
         public static bool ApplyFromLua(Item item, string signature, string layerSpec, string inventorySpec, string worldSpec, string statsSpec, string managedItemSpec, int width, int height)
+            => Apply(item, signature, layerSpec, inventorySpec, worldSpec, statsSpec, width, height);
+
+        internal static bool Apply(Item item, string signature, string layerSpec, string inventorySpec, string worldSpec, string statsSpec, int width, int height)
         {
             if (item == null || string.IsNullOrWhiteSpace(signature)) { return false; }
             lock (stateLock)
@@ -76,7 +96,7 @@ namespace GunsmithFramework
             localPoint = Vector2.Zero;
             if (!TryGetValidState(item, out GunsmithSpriteState state))
             {
-                return false;
+                return GunsmithRuntime.TryCanvasPointToItemLocal(item, canvasPoint, out localPoint);
             }
 
             Vector2 delta = (canvasPoint - state.CanvasOrigin) * Math.Max(state.WorldSettings.Scale, 0.01f);
@@ -105,7 +125,7 @@ namespace GunsmithFramework
                 return false;
             }
 
-            if (!GunsmithLuaHooks.HasRegisteredHooks)
+            if (!IsReady)
             {
                 return TryGetReloadedAttachmentDepth(weaponItem, attachmentItem, out depth);
             }
@@ -161,7 +181,7 @@ namespace GunsmithFramework
         {
             depth = 0.0f;
             object[] payload = { weaponItem, attachmentItem, 0.0f };
-            if (GunsmithLuaHooks.Call(ReloadDepthBridgeHookName, payload) is not true ||
+            if (GunsmithApi.CallReloadBridge(ReloadDepthBridgeHookName, payload) is not true ||
                 payload[2] is not float resolvedDepth ||
                 !float.IsFinite(resolvedDepth))
             {
@@ -229,6 +249,10 @@ namespace GunsmithFramework
             lock (stateLock)
             {
                 IsReady = false;
+                if (ReferenceEquals(AppDomain.CurrentDomain.GetData(ReloadKey), resolver))
+                {
+                    AppDomain.CurrentDomain.SetData(ReloadKey, null);
+                }
                 spriteStates.Clear();
             }
             GunsmithGui.Reset();

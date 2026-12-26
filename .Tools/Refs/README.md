@@ -1,4 +1,8 @@
-# Unstable build references
+# Archived Unstable build references
+
+The official plugin and tests now use NuGet references pinned in
+[Directory.Packages.props](../../.AssemblyCSharpSource/Directory.Packages.props).
+These earlier snapshots are retained only for reference.
 
 Compile-time references copied from Deep-Diving-Armory commit `028f013f`
 (`fix: adapt DDA to Unstable game and plugin-based LuaCs`). Do not copy these
@@ -14,6 +18,4 @@ publicized assemblies over the game installation.
 - `System.Collections.Immutable.dll`: **9.0.0.0**, required by the new game and
   LuaCs assemblies while this mod targets .NET 8.
 
-Update all platforms and both targets together. Build all six projects under
-`.AssemblyCSharpSource/GunsmithFramework` and run `.UnitTests/GunsmithTest/GunsmithTest.sln`.
 Builds and offline tests do not establish in-game or multiplayer behavior.

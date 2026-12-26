@@ -3,7 +3,7 @@ GunsmithFramework = {
     EmptyPartId = "__empty"
 }
 
-dofile("Lua/Scripts/Gunsmith/Core.lua")
+dofile(".UnitTests/Legacy/Core.lua")
 
 local serialized = {}
 local quoted = {
@@ -54,7 +54,7 @@ json = {
     end
 }
 
-dofile("Lua/Scripts/Gunsmith/Persistence.lua")
+dofile(".UnitTests/Legacy/Persistence.lua")
 
 local Persistence = GunsmithFramework.Persistence
 local platform = {

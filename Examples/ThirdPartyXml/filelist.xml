@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<contentpackage name="Gunsmith XML Example" modversion="1.0.0" corepackage="False" gameversion="1.15.40.2">
+  <Dependency identifier="GunsmithFramework" names="GunsmithFramework" ids="3827696145" order="Above" />
+  <Item file="%ModDir%/Items.xml" />
+  <Text file="%ModDir%/English.xml" />
+  <GunsmithConfig file="%ModDir%/Gunsmith.xml" />
+</contentpackage>

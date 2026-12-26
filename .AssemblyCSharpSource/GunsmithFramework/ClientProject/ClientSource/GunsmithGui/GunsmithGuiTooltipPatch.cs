@@ -38,7 +38,7 @@ namespace GunsmithFramework
 
         internal static string? GetFormattedItemStats(object itemOrIdentifier, string indent = "  ")
         {
-            if (GunsmithLuaHooks.Call("GunsmithFrameworkGetItemStats", itemOrIdentifier) is not string spec)
+            if (GunsmithRuntime.Tooltip(itemOrIdentifier) is not string spec)
             {
                 return null;
             }

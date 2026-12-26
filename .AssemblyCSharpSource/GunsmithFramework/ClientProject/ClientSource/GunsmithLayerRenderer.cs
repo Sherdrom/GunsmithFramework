@@ -137,7 +137,7 @@ internal sealed class GunsmithLayerRenderer
         catch (Exception ex)
         {
             failures.GetOrCreateValue(state).RetryAt = Environment.TickCount64 + 5000;
-            LuaCsSetup.PrintCsMessage($"[GunsmithFramework] Cannot draw attachment layers: {ex.Message}");
+            DebugConsole.AddWarning($"[GunsmithFramework] Cannot draw attachment layers: {ex.Message}");
             return null;
         }
     }

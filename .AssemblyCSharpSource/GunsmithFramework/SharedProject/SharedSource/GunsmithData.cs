@@ -101,7 +101,7 @@ namespace Barotrauma.Items.Components
             if (!IsValidSavedState(state)) { return; }
             SavedState = state;
 #if CLIENT
-            global::GunsmithFramework.GunsmithLuaHooks.Call("GunsmithFrameworkReceiveState", item, SavedState);
+            global::GunsmithFramework.GunsmithRuntime.Receive(item, SavedState);
 #endif
         }
 
@@ -196,7 +196,8 @@ namespace Barotrauma.Items.Components
         }
 
         internal static bool IsValidPartChange(string? slotPath, string? partId)
-            => !string.IsNullOrWhiteSpace(slotPath) && !string.IsNullOrWhiteSpace(partId);
+            => !string.IsNullOrWhiteSpace(slotPath) && !string.IsNullOrWhiteSpace(partId) &&
+               slotPath.Length <= MaxSavedStateLength && partId.Length <= MaxSavedStateLength;
 
         internal static bool CanClientSubmitPartChange(bool isOwnedByCharacter, bool canClientAccess)
             => isOwnedByCharacter || canClientAccess;

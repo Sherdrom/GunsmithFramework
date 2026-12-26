@@ -24,9 +24,9 @@ public sealed class GunsmithReloadCleanupTests
     public void UnregisteredAttachmentApisBypassUnavailableLocalState(string api, bool bridgeAvailable)
     {
         using var scope = new HarmonyScope(nameof(UnregisteredAttachmentApisBypassUnavailableLocalState));
-        GunsmithLuaHooks.Clear();
+        GunsmithApi.Dispose();
         reloadBridgeAvailable = bridgeAvailable;
-        scope.Patch(AccessTools.Method(typeof(GunsmithLuaHooks), "Call"), nameof(ResolveTestReloadBridge));
+        scope.Patch(AccessTools.Method(typeof(GunsmithApi), "CallReloadBridge"), nameof(ResolveTestReloadBridge));
         scope.Patch(AccessTools.Method(typeof(GunsmithQuickAttachmentTransformService), "TryGetDirectQuickSlotIndex"), nameof(UnavailableLocalState));
         scope.Patch(AccessTools.Method(typeof(GunsmithQuickAttachmentTransformService), "IsValidQuickSlotAttachment"), nameof(UnavailableLocalState));
         scope.Patch(AccessTools.Method(typeof(GunsmithApi), "TryGetAttachmentDepthLocal"), nameof(UnavailableLocalState));

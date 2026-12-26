@@ -6,24 +6,21 @@ namespace GunsmithFramework
 {
     internal static class GunsmithPartChangeServer
     {
-        private const string RequestMessageId = "GunsmithFramework.SetPart.v2";
-        private const string StateRequestMessageId = "GunsmithFramework.GetPartState.v1";
-        private const string StateMessageId = "GunsmithFramework.PartState.v1";
         private sealed class LegacyRequestState { internal double NextAllowed; }
         private static readonly ConditionalWeakTable<Client, LegacyRequestState> LegacyRequests = new();
 
         internal static void Register()
         {
-            LuaCsSetup.Instance.Networking.Receive(RequestMessageId, ReceivePartChange);
-            LuaCsSetup.Instance.Networking.Receive(StateRequestMessageId, ReceiveStateRequest);
+            GunsmithFramework.Network.RegisterHandler<GunsmithMessage, ChangePart>(GunsmithMessage.ChangePart, ReceivePartChange);
+            GunsmithFramework.Network.RegisterHandler<GunsmithMessage, StateRequest>(GunsmithMessage.RequestState, ReceiveStateRequest);
         }
 
-        private static void ReceiveStateRequest(IReadMessage message, Client client)
+        private static void ReceiveStateRequest(StateRequest message, Client client)
         {
             try
             {
-                ushort itemId = message.ReadUInt16();
-                if (Entity.FindEntityByID(itemId) is not Item item || item.Removed)
+                ushort itemId = message.Weapon;
+                if (Entity.FindEntityByID(itemId) is not Item item || !GunsmithRuntime.IsWeapon(item))
                 {
                     return;
                 }
@@ -34,30 +31,26 @@ namespace GunsmithFramework
                     return;
                 }
 
-                SendState(item, state, client.Connection);
+                SendState(item, state, client);
             }
             catch (Exception ex)
             {
-                LuaCsSetup.PrintCsMessage($"[GunsmithFramework] Failed to handle part state request: {ex.Message}");
+                DebugConsole.AddWarning($"[GunsmithFramework] Failed to handle part state request: {ex.Message}");
             }
         }
 
-        private static void ReceivePartChange(IReadMessage message, Client client)
+        private static void ReceivePartChange(ChangePart message, Client client)
         {
             try
             {
-                ushort weaponItemId = message.ReadUInt16();
-                ushort workbenchItemId = message.ReadUInt16();
-                string slotPath = message.ReadString();
-                string partId = message.ReadString();
-                if (Entity.FindEntityByID(weaponItemId) is Item weapon)
+                if (Entity.FindEntityByID(message.Weapon) is Item weapon)
                 {
-                    TryApplyPartChange(weapon, client, workbenchItemId, slotPath, partId);
+                    TryApplyPartChange(weapon, client, message.Workbench, message.Path, message.Part);
                 }
             }
             catch (Exception ex)
             {
-                LuaCsSetup.PrintCsMessage($"[GunsmithFramework] Failed to handle part change: {ex.Message}");
+                DebugConsole.AddWarning($"[GunsmithFramework] Failed to handle part change: {ex.Message}");
             }
         }
 
@@ -89,11 +82,7 @@ namespace GunsmithFramework
                 }
             }
 
-            // Lua saves and broadcasts successful changes, including asynchronous returns.
-            object? result = hasWorkbench
-                ? GunsmithLuaHooks.Call("GunsmithFrameworkSetPartFromClient", weapon, workbench!, character, slotPath, partId)
-                : GunsmithLuaHooks.Call("GunsmithFrameworkSetPartFromClient", weapon, character, slotPath, partId);
-            return result is string state && GunsmithData.IsValidSavedState(state);
+            return GunsmithRuntime.Change(weapon, character, workbench, slotPath, partId);
         }
 
         internal static bool TryAcceptLegacyRequest(ref double nextAllowed, double now)
@@ -111,21 +100,20 @@ namespace GunsmithFramework
             try
             {
                 if (slotPath != null && partId != null && TryApplyPartChange(item, client, 0, slotPath, partId)) { return; }
-                SendState(item, GunsmithDataAccess.GetSavedState(item), client.Connection);
+                SendState(item, GunsmithDataAccess.GetSavedState(item), client);
             }
             catch (Exception ex)
             {
-                LuaCsSetup.PrintCsMessage($"[GunsmithFramework] Failed to handle legacy request: {ex.Message}");
+                DebugConsole.AddWarning($"[GunsmithFramework] Failed to handle legacy request: {ex.Message}");
             }
         }
 
-        internal static void SendState(Item item, string state, NetworkConnection? connection = null)
+        internal static void SendState(Item item, string state, Client? client = null)
         {
             if (!GunsmithData.IsValidSavedState(state)) { return; }
-            IWriteMessage response = LuaCsSetup.Instance.Networking.Start(StateMessageId);
-            response.WriteUInt16(item.ID);
-            response.WriteString(state);
-            LuaCsSetup.Instance.Networking.SendToClient(response, connection, DeliveryMethod.Reliable);
+            PartState response = new(item.ID, state);
+            if (client == null) { GunsmithFramework.Network.Broadcast(GunsmithMessage.State, response); }
+            else { GunsmithFramework.Network.SendToClient(client, GunsmithMessage.State, response); }
         }
 
         internal static bool CanClientSubmitPartChangeAtWorkbench(

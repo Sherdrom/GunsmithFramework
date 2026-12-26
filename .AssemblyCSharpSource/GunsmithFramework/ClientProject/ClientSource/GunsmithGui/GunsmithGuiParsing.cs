@@ -124,7 +124,7 @@ namespace GunsmithFramework
                 .Replace("%25", "%", StringComparison.OrdinalIgnoreCase);
         }
 
-        private static GunsmithStats ParseStats(string statSpec)
+        internal static GunsmithStats ParseStats(string statSpec)
         {
             float ergonomics = 0.0f;
             Dictionary<StatTypes, float> values = new();

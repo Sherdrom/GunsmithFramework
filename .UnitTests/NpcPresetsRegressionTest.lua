@@ -88,7 +88,7 @@ local function fixture(mode)
         end
     }
     for _, name in ipairs({ "Core", "Stats", "Persistence", "QuickMod", "Runtime", "NpcPresets" }) do
-        dofile("Lua/Scripts/Gunsmith/" .. name .. ".lua")
+        dofile(".UnitTests/Legacy/" .. name .. ".lua")
     end
     context.g = GunsmithFramework
     context.selection = function() return context.g.Runtime.GetSelection(item) end

@@ -1,0 +1,15 @@
+<Project>
+  <PropertyGroup>
+    <GameAssembly Condition="'$(BuildTarget)' == 'Client'">Barotrauma</GameAssembly>
+    <GameAssembly Condition="'$(BuildTarget)' == 'Server'">DedicatedServer</GameAssembly>
+    <GameReference Condition="'$(UsePublicizedAssemblies)' == 'true'">$(PkgBarotrauma_ReferenceAssemblies_Vanilla_Publicized)/assemblies/$(PlatformName)/$(GameAssembly).dll</GameReference>
+    <GameReference Condition="'$(UsePublicizedAssemblies)' != 'true'">$(PkgBarotrauma_ReferenceAssemblies_Vanilla)/assemblies/$(PlatformName)/$(GameAssembly).dll</GameReference>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Vanilla.Publicized" Condition="'$(UsePublicizedAssemblies)' == 'true'" GeneratePathProperty="true" PrivateAssets="all" />
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Vanilla" Condition="'$(UsePublicizedAssemblies)' != 'true'" GeneratePathProperty="true" PrivateAssets="all" />
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Libraries" PrivateAssets="all" />
+    <PackageReference Include="HarmonyX" ExcludeAssets="runtime" PrivateAssets="all" />
+    <PackageReference Include="System.Collections.Immutable" ExcludeAssets="runtime" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

@@ -38,7 +38,7 @@ Item = {
     end
 }
 
-dofile("Lua/Scripts/Gunsmith/Hooks.lua")
+dofile(".UnitTests/Legacy/Hooks.lua")
 GunsmithFramework.Hooks.RefreshRegistrations()
 GunsmithFramework.Hooks.RefreshRegistrations()
 

@@ -16,8 +16,8 @@ GunsmithFramework = {
     Owners = { parts = owners, weapons = { rifle = "owner" }, platforms = { base = "owner" } },
     Packages = { owner = { _importSet = {}, localizationPrefix = "owner" } }
 }
-dofile("Lua/Scripts/Gunsmith/Core.lua")
-dofile("Lua/Scripts/Gunsmith/Runtime.lua")
+dofile(".UnitTests/Legacy/Core.lua")
+dofile(".UnitTests/Legacy/Runtime.lua")
 local c, r = GunsmithFramework.Core, GunsmithFramework.Runtime
 local checks, match = 0, c.PartProvidesAccepted
 c.PartProvidesAccepted = function(...)

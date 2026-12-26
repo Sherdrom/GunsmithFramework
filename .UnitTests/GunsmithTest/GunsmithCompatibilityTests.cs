@@ -13,6 +13,17 @@ public sealed class CompatibilityPatchCollection { }
 public sealed class GunsmithCompatibilityTests
 {
     [Fact]
+    public void AssemblyUsesOfficialEntryAndHasNoScriptingDependency()
+    {
+        var type = typeof(GunsmithFramework.GunsmithFramework);
+        Assert.True(typeof(Barotrauma.Plugins.IBarotraumaPlugin).IsAssignableFrom(type));
+        Assert.DoesNotContain(type.Assembly.GetReferencedAssemblies(), a =>
+            a.Name!.Contains("LuaCs") || a.Name.Contains("MoonSharp"));
+        Assert.Contains(type.Assembly.GetCustomAttributes<AssemblyMetadataAttribute>(),
+            a => a.Key == "GameVersion" && a.Value == typeof(Barotrauma.Item).Assembly.GetName().Version!.ToString());
+    }
+
+    [Fact]
     public void AllHarmonyPatchTargetsResolveAgainstTheGameReferences()
     {
         MethodInfo resolveTarget = AccessTools.Method("HarmonyLib.PatchTools:GetOriginalMethod");

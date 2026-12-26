@@ -11,17 +11,6 @@ namespace GunsmithFramework
             return item != null && !item.Removed && States.TryGetValue(item, out state!);
         }
 
-        internal static bool ApplyFromLua(Item item, string signature, string statsSpec)
-        {
-            if (item == null || item.Removed || string.IsNullOrWhiteSpace(signature))
-            {
-                return false;
-            }
-
-            Set(item, CreateState(signature, statsSpec));
-            return true;
-        }
-
         internal static GunsmithRuntimeState CreateState(string signature, string statsSpec)
             => new()
             {

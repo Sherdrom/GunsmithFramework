@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup>
+    <ModName>GunsmithFramework</ModName>
+    <UsePublicizedAssemblies>true</UsePublicizedAssemblies>
+    <ModDeployDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..'))</ModDeployDir>
+  </PropertyGroup>
+  <Import Project="UserBuildData.props" Condition="Exists('$(MSBuildThisFileDirectory)UserBuildData.props')" />
+  <PropertyGroup>
+    <PluginDeployDir>$(ModDeployDir)/bin/$(PlatformName)/$(BuildTarget)</PluginDeployDir>
+  </PropertyGroup>
+</Project>

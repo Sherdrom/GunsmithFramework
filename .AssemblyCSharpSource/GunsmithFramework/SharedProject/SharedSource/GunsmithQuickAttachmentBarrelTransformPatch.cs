@@ -131,7 +131,7 @@ namespace GunsmithFramework
             if (!rules.TryGetValue(activeKey, out BarrelRule rule))
             {
                 if (reportMissingActiveRule && activeKey.Equals(LowerRailKey, StringComparison.OrdinalIgnoreCase) &&
-                    GunsmithLuaHooks.Call("GunsmithFrameworkHasLowerRailBarrel", item) is true)
+                    GunsmithRuntime.HasLowerRail(item))
                 {
                     ReportMissingActiveRuleOnce(item, activeKey, rules);
                 }

@@ -1,5 +1,7 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <contentpackage name="GunsmithFramework" modversion="1.0.4" corepackage="False" steamworkshopid="3827696145" gameversion="1.15.33.2" AccentColor="{R:255 G:255 B:255 A:255}">
+  <Dependency identifier="luacs" names="LuaCsForBarotrauma" ids="2559634234,3693624471" order="Above" isoptional="true" />
+  <PluginInfo file="%ModDir%/PluginInfo.xml" />
   <Afflictions file="%ModDir%/MultiplayerSync.xml" />
   <Text file="%ModDir%/text/English.xml" />
   <Text file="%ModDir%/text/Chinese.xml" />

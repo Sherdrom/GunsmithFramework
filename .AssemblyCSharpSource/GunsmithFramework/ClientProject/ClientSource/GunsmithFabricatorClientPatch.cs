@@ -105,9 +105,9 @@ namespace GunsmithFramework
             ClearPartCategoryHeaders(state);
             state.OriginalSortMode = null;
             ClearSelectedWeapon(__instance, state);
-            state.WeaponSlot?.RectTransform.Parent = null;
-            state.OpenButton?.RectTransform.Parent = null;
-            state.WeaponArea?.RectTransform.Parent = null;
+            if (state.WeaponSlot != null) { state.WeaponSlot.RectTransform.Parent = null; }
+            if (state.OpenButton != null) { state.OpenButton.RectTransform.Parent = null; }
+            if (state.WeaponArea != null) { state.WeaponArea.RectTransform.Parent = null; }
             state.WeaponSlot = null;
             state.OpenButton = null;
             state.WeaponArea = null;
@@ -549,11 +549,7 @@ namespace GunsmithFramework
             {
                 return;
             }
-            GunsmithApi.CallLuaHook(
-                "GunsmithFrameworkOpenFromWorkbench",
-                state.SelectedWeapon!,
-                workbench,
-                character);
+            GunsmithRuntime.Open(state.SelectedWeapon!, workbench, false);
         }
 
         private static bool EnsureSelectedWeaponValid(Fabricator fabricator, ClientState state)
@@ -578,7 +574,7 @@ namespace GunsmithFramework
                character != null &&
                !weapon.Removed &&
                weapon.IsOwnedBy(character) &&
-               GunsmithLuaHooks.Call("GunsmithFrameworkCanOpenFromWorkbench", weapon) is true;
+               GunsmithRuntime.IsWeapon(weapon);
 
         private static bool IsRecipeAllowedForSelectedWeapon(Item? weapon, object? recipe)
         {
@@ -748,8 +744,7 @@ namespace GunsmithFramework
             }
 
             Item? weapon = state?.SelectedWeapon;
-            var partCategories = ParsePartCategories(weapon == null ? null :
-                GunsmithLuaHooks.Call(GunsmithFabricatorRecipeFilterPatch.LuaHookName, weapon, true) as string);
+            var partCategories = GunsmithRuntime.Categories(weapon);
             var allowedPartItemIdentifiers = partCategories.Keys;
             bool hasAllowedWeapon = weapon != null && allowedPartItemIdentifiers.Count > 0;
             bool anyVisible = false;

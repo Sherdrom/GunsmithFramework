@@ -52,7 +52,7 @@ Hook = {
     end
 }
 
-dofile("Lua/Scripts/Gunsmith/Runtime.lua")
+dofile(".UnitTests/Legacy/Runtime.lua")
 
 GunsmithFramework.Runtime.Apply(item, true)
 GunsmithFramework.Runtime.Apply(item, true)

@@ -5,7 +5,7 @@ namespace GunsmithFramework
 {
     internal static class GunsmithQuickPartItemSpawner
     {
-        private static readonly ConditionalWeakTable<Item, HashSet<string>> PendingQuickPartSpawns = new();
+        private static readonly ConditionalWeakTable<Item, HashSet<int>> PendingQuickPartSpawns = new();
         private static readonly FieldInfo? LoadedItemIdsField =
             typeof(ItemContainer).GetField("itemIds", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
         private static int generation;
@@ -20,6 +20,9 @@ namespace GunsmithFramework
             BeginQuickSlotMutation = null;
             EndQuickSlotMutation = null;
         }
+
+        internal static bool IsPending(Item item, int slot) =>
+            PendingQuickPartSpawns.TryGetValue(item, out var pending) && pending.Contains(slot);
 
         internal static bool Ensure(Item weaponItem, int slotIndex, string itemIdentifier, bool createNetworkEvent)
         {
@@ -61,9 +64,8 @@ namespace GunsmithFramework
                 return false;
             }
 
-            HashSet<string> pendingSpawns = PendingQuickPartSpawns.GetOrCreateValue(weaponItem);
-            string pendingKey = $"{slotIndex}:{identifier.Value}";
-            if (!pendingSpawns.Add(pendingKey))
+            HashSet<int> pendingSpawns = PendingQuickPartSpawns.GetOrCreateValue(weaponItem);
+            if (!pendingSpawns.Add(slotIndex))
             {
                 return true;
             }
@@ -76,13 +78,14 @@ namespace GunsmithFramework
                     if (queuedGeneration != generation ||
                         spawned == null ||
                         weaponItem.Removed ||
-                        weaponItem.OwnInventory == null)
+                        weaponItem.OwnInventory == null ||
+                        !GunsmithRuntime.WantsQuickItem(weaponItem, slotIndex, identifier))
                     {
                         RemoveSpawnedItem(spawned);
                         return;
                     }
 
-                    bool inserted = TryPutQuickPartItem(weaponItem, spawned, slotIndex, identifier, createNetworkEvent);
+                    bool inserted = TryPutQuickPartItem(weaponItem, spawned, slotIndex, createNetworkEvent);
                     if (!inserted)
                     {
                         DebugConsole.ThrowError(
@@ -94,7 +97,7 @@ namespace GunsmithFramework
                 {
                     if (queuedGeneration == generation)
                     {
-                        pendingSpawns.Remove(pendingKey);
+                        pendingSpawns.Remove(slotIndex);
                     }
                 }
             });
@@ -109,12 +112,11 @@ namespace GunsmithFramework
                slotIndex < itemIds.Length &&
                itemIds[slotIndex] is { Count: > 0 };
 
-        private static bool TryPutQuickPartItem(Item weaponItem, Item spawned, int slotIndex, Identifier identifier, bool createNetworkEvent)
+        private static bool TryPutQuickPartItem(Item weaponItem, Item spawned, int slotIndex, bool createNetworkEvent)
         {
             BeginQuickSlotMutation?.Invoke(weaponItem);
             try
             {
-                RemoveMismatchedSlotItems(weaponItem, slotIndex, identifier);
                 return weaponItem.OwnInventory?.TryPutItem(
                     spawned,
                     slotIndex,
@@ -141,23 +143,6 @@ namespace GunsmithFramework
 
             return (MapEntityPrefab.FindByIdentifier(identifier) ??
                     MapEntityPrefab.FindByName(itemIdentifier)) as ItemPrefab;
-        }
-
-        private static void RemoveMismatchedSlotItems(Item weaponItem, int slotIndex, Identifier identifier)
-        {
-            if (weaponItem.OwnInventory == null ||
-                slotIndex < 0 ||
-                slotIndex >= weaponItem.OwnInventory.slots.Length)
-            {
-                return;
-            }
-
-            Item? item = weaponItem.OwnInventory.slots[slotIndex].FirstOrDefault();
-            if (item != null && !item.Removed && item.Prefab.Identifier != identifier)
-            {
-                weaponItem.OwnInventory.RemoveItem(item);
-                Entity.Spawner.AddItemToRemoveQueue(item);
-            }
         }
 
         private static void RemoveSpawnedItem(Item? item)

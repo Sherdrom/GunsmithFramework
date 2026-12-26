@@ -63,8 +63,8 @@ GunsmithFramework = {
     }
 }
 
-dofile("Lua/Scripts/Gunsmith/UiSpec.lua")
-dofile("Lua/Scripts/Gunsmith/QuickUiSpec.lua")
+dofile(".UnitTests/Legacy/UiSpec.lua")
+dofile(".UnitTests/Legacy/QuickUiSpec.lua")
 
 local item = {}
 local selection = { barrel = "installed" }

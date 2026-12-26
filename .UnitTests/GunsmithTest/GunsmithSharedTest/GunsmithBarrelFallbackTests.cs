@@ -20,7 +20,7 @@ public sealed class GunsmithBarrelFallbackTests
         AccessTools.Field(typeof(Item), "componentsByType").SetValue(item,
             new Dictionary<Type, List<ItemComponent>> { [typeof(RangedWeapon)] = [weapon] });
         var harmony = new Harmony(nameof(GunsmithBarrelFallbackTests));
-        harmony.Patch(AccessTools.Method(typeof(GunsmithLuaHooks), "Call"),
+        harmony.Patch(AccessTools.Method(typeof(GunsmithRuntime), "HasLowerRail"),
             prefix: new HarmonyMethod(typeof(GunsmithBarrelFallbackTests), nameof(ReadInstalledBarrel)));
         harmony.Patch(AccessTools.Method(typeof(GunsmithQuickAttachmentBarrelTransforms), "ReportMissingActiveRuleOnce"),
             prefix: new HarmonyMethod(typeof(GunsmithBarrelFallbackTests), nameof(CountWarning)));
@@ -54,9 +54,8 @@ public sealed class GunsmithBarrelFallbackTests
         }
     }
 
-    private static bool ReadInstalledBarrel(string hookName, ref object? __result)
+    private static bool ReadInstalledBarrel(ref bool __result)
     {
-        Assert.Equal("GunsmithFrameworkHasLowerRailBarrel", hookName);
         __result = hasLowerRailBarrel;
         return false;
     }

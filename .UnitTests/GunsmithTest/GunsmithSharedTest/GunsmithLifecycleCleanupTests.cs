@@ -92,13 +92,15 @@ public sealed class GunsmithLifecycleCleanupTests
     [Fact]
     public void SpawnerAndOptionalSelectorResetReleaseGenerationState()
     {
-        var pendingSpawns = (ConditionalWeakTable<Item, HashSet<string>>)GetStaticField(
+        var pendingSpawns = (ConditionalWeakTable<Item, HashSet<int>>)GetStaticField(
             typeof(GunsmithQuickPartItemSpawner),
             "PendingQuickPartSpawns")!;
         Item firstWeapon = Uninitialized<Item>();
         Item reloadedWeapon = Uninitialized<Item>();
-        Assert.True(pendingSpawns.GetOrCreateValue(firstWeapon).Add("2:part"));
-        Assert.True(pendingSpawns.GetOrCreateValue(reloadedWeapon).Add("2:part"));
+        Assert.True(pendingSpawns.GetOrCreateValue(firstWeapon).Add(2));
+        Assert.True(pendingSpawns.GetOrCreateValue(reloadedWeapon).Add(2));
+        Assert.True(GunsmithQuickPartItemSpawner.IsPending(firstWeapon, 2));
+        Assert.False(GunsmithQuickPartItemSpawner.IsPending(firstWeapon, 1));
         GunsmithQuickPartItemSpawner.BeginQuickSlotMutation = _ => { };
         GunsmithQuickPartItemSpawner.EndQuickSlotMutation = _ => { };
 

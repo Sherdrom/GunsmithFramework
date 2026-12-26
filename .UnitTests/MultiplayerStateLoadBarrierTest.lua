@@ -47,8 +47,8 @@ json = {
     end
 }
 
-dofile("Lua/Scripts/Gunsmith/Persistence.lua")
-dofile("Lua/Scripts/Gunsmith/Runtime.lua")
+dofile(".UnitTests/Legacy/Persistence.lua")
+dofile(".UnitTests/Legacy/Runtime.lua")
 
 local Runtime = GunsmithFramework.Runtime
 assert(Runtime.ResetRoundState == nil)
@@ -86,11 +86,11 @@ local clientNetworkFile = assert(io.open(
 local clientNetworkSource = clientNetworkFile:read("*a")
 clientNetworkFile:close()
 assert(clientNetworkSource:find(
-    'StateRequestMessageId = "GunsmithFramework.GetPartState.v1"',
+    'GunsmithMessage.RequestState, new StateRequest(item.ID)',
     1,
     true))
 assert(clientNetworkSource:find(
-    "SendToServer(message, DeliveryMethod.Reliable)",
+    "GunsmithRuntime.Receive(item, state)",
     1,
     true))
 
@@ -100,11 +100,11 @@ local serverNetworkFile = assert(io.open(
 local serverNetworkSource = serverNetworkFile:read("*a")
 serverNetworkFile:close()
 assert(serverNetworkSource:find(
-    "Receive(StateRequestMessageId, ReceiveStateRequest)",
+    "RegisterHandler<GunsmithMessage, StateRequest>(GunsmithMessage.RequestState, ReceiveStateRequest)",
     1,
     true))
 assert(serverNetworkSource:find(
-    "SendState(item, state, client.Connection)",
+    "SendState(item, state, client)",
     1,
     true))
 
@@ -120,7 +120,7 @@ assert(sharedDataSource:find(
 assert(not sharedDataSource:find("item.CreateServerEvent(this)", 1, true))
 
 local clientHooksFile = assert(io.open(
-    ".AssemblyCSharpSource/GunsmithFramework/ClientProject/ClientSource/GunsmithHooks.cs",
+    ".AssemblyCSharpSource/GunsmithFramework/SharedProject/SharedSource/GunsmithRuntime.cs",
     "r"))
 local clientHooksSource = clientHooksFile:read("*a")
 clientHooksFile:close()
@@ -137,13 +137,7 @@ assert(not clientHooksSource:find(
     1,
     true))
 
-local hooksFile = assert(io.open("Lua/Scripts/Gunsmith/Hooks.lua", "r"))
-local hooksSource = hooksFile:read("*a")
-hooksFile:close()
-assert(not hooksSource:find("if not CLIENT then return end", 1, true))
-assert(not hooksSource:find(
-    'Hook.Patch("Barotrauma.Inventory", "ApplyReceivedState"',
-    1,
-    true))
+assert(clientHooksSource:find("state.Pending || state.Mutating", 1, true))
+assert(clientHooksSource:find("GunsmithDataAccess.BroadcastState(item)", 1, true))
 
 print("Server rebroadcasts authoritative quick-slot state after container changes")

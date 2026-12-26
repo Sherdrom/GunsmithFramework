@@ -4,17 +4,18 @@
     <RepoRoot>$([MSBuild]::EnsureTrailingSlash($([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..'))))</RepoRoot>
     <IsMacOS>$([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform($([System.Runtime.InteropServices.OSPlatform]::OSX)))</IsMacOS>
     <GunSmithPlatform Condition="'$(GunSmithPlatform)' == '' and '$(OS)' == 'Windows_NT'">Windows</GunSmithPlatform>
-    <GunSmithPlatform Condition="'$(GunSmithPlatform)' == '' and '$(OS)' != 'Windows_NT' and '$(IsMacOS)' == 'true'">OSX</GunSmithPlatform>
+    <GunSmithPlatform Condition="'$(GunSmithPlatform)' == '' and '$(OS)' != 'Windows_NT' and '$(IsMacOS)' == 'true'">Mac</GunSmithPlatform>
     <GunSmithPlatform Condition="'$(GunSmithPlatform)' == ''">Linux</GunSmithPlatform>
-    <GunSmithProjectProperties>SkipModDeploy=true;Platform=x64</GunSmithProjectProperties>
-    <GunSmithRefDir>$(RepoRoot).Tools/Refs/$(GunSmithPlatform)</GunSmithRefDir>
+    <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
+    <GunSmithProjectProperties>SkipModDeploy=true;Configuration=$(Configuration);Platform=x64</GunSmithProjectProperties>
     <GunSmithMonoGameAssembly Condition="'$(GunSmithPlatform)' == 'Windows'">MonoGame.Framework.Windows.NetStandard</GunSmithMonoGameAssembly>
     <GunSmithMonoGameAssembly Condition="'$(GunSmithPlatform)' == 'Linux'">MonoGame.Framework.Linux.NetStandard</GunSmithMonoGameAssembly>
-    <GunSmithMonoGameAssembly Condition="'$(GunSmithPlatform)' == 'OSX'">MonoGame.Framework.MacOS.NetStandard</GunSmithMonoGameAssembly>
+    <GunSmithMonoGameAssembly Condition="'$(GunSmithPlatform)' == 'Mac'">MonoGame.Framework.MacOS.NetStandard</GunSmithMonoGameAssembly>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="System.Collections.Immutable">
-      <HintPath>$(RepoRoot).Tools/Refs/System.Collections.Immutable.dll</HintPath>
-    </Reference>
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Vanilla.Publicized" GeneratePathProperty="true" ExcludeAssets="all" />
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Libraries" GeneratePathProperty="true" ExcludeAssets="all" />
+    <PackageReference Include="System.Collections.Immutable" />
+    <PackageReference Include="HarmonyX" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,9 @@
+{
+  "solution": {
+    "path": "../GunsmithFramework.sln",
+    "projects": [
+      "ClientProject\\LinuxClient.csproj",
+      "ServerProject\\LinuxServer.csproj"
+    ]
+  }
+}

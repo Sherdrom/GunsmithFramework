@@ -145,17 +145,7 @@ namespace GunsmithFramework
 
         private static void NotifyPresetRegistered(Item item, string preset)
         {
-            try
-            {
-                if (LuaCsSetup.Instance?.Hook is Barotrauma.LuaCs.Compatibility.ILuaCsHook hook)
-                {
-                    hook.Call("GunsmithFrameworkNpcPresetRegistered", item, preset);
-                }
-            }
-            catch (Exception ex)
-            {
-                LuaCsSetup.PrintCsMessage($"[GunsmithFramework] Failed to notify Lua about NPC preset: {ex.Message}");
-            }
+            GunsmithRuntime.Schedule(item);
         }
 
     }

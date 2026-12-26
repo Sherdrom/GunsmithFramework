@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup>
+    <BuildTarget>Client</BuildTarget>
+    <DefineConstants>$(DefineConstants);CLIENT</DefineConstants>
+  </PropertyGroup>
+  <Import Project="../SharedProject/SharedItems.props" />
+</Project>

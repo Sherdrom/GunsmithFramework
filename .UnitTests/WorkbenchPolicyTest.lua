@@ -28,7 +28,7 @@ GunsmithFramework = {
     Packages = { test = { _importSet = {} } }
 }
 
-dofile("Lua/Scripts/Gunsmith/Core.lua")
+dofile(".UnitTests/Legacy/Core.lua")
 local Core = GunsmithFramework.Core
 assert(Core.RequiresWorkbench(item("default_weapon")) == false)
 assert(Core.RequiresWorkbench(item("workbench_weapon")) == true)
@@ -83,8 +83,8 @@ GunsmithFramework.QuickMod = {
 GunsmithFramework.UiSpec = nil
 SERVER = false
 
-dofile("Lua/Scripts/Gunsmith/UiSpec.lua")
-dofile("Lua/Scripts/Gunsmith/Runtime.lua")
+dofile(".UnitTests/Legacy/UiSpec.lua")
+dofile(".UnitTests/Legacy/Runtime.lua")
 GunsmithFramework.Runtime.Apply = function() end
 
 local workbenchItem = item("workbench_weapon")
@@ -168,7 +168,7 @@ LuaUserData = {
         return typeName == "Barotrauma.Item" and type(value) == "table" and value.Prefab ~= nil
     end
 }
-dofile("Lua/Scripts/Gunsmith/Hooks.lua")
+dofile(".UnitTests/Legacy/Hooks.lua")
 GunsmithFramework.Hooks.Register()
 assert(callbacks.GunsmithFrameworkCanOpenFromWorkbench(ordinaryItem))
 assert(callbacks.GunsmithFrameworkCanOpenFromWorkbench(workbenchItem))
@@ -219,9 +219,9 @@ GunsmithFramework.Owners = {
     parts = { receiver = "test", scope = "test", scope_duplicate = "test", adapter = "test", muzzle = "test", foreign_scope = "foreign" }
 }
 GunsmithFramework.Packages = { test = { _importSet = {}, localizationPrefix = "test" } }
-dofile("Lua/Scripts/Gunsmith/Core.lua")
-dofile("Lua/Scripts/Gunsmith/Runtime.lua")
-dofile("Lua/Scripts/Gunsmith/Hooks.lua")
+dofile(".UnitTests/Legacy/Core.lua")
+dofile(".UnitTests/Legacy/Runtime.lua")
+dofile(".UnitTests/Legacy/Hooks.lua")
 GunsmithFramework.Hooks.Register()
 local groupedItem = item("grouped_weapon")
 assert(callbacks.GunsmithFrameworkGetFabricatorPartItemIds(groupedItem) == "adapter_item,muzzle_item,scope:item")

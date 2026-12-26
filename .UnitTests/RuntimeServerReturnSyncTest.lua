@@ -56,7 +56,7 @@ GunsmithFramework = {
 }
 SERVER = true
 
-dofile("Lua/Scripts/Gunsmith/Runtime.lua")
+dofile(".UnitTests/Legacy/Runtime.lua")
 GunsmithFramework.Runtime.Apply = function() end
 
 local item = { removed = false }
