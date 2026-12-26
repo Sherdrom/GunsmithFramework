@@ -5,6 +5,17 @@ namespace GunsmithFramework.Tests;
 public sealed class GunsmithLuaHooksTests
 {
     [Fact]
+    public void SortingWithoutAnActiveLuaCsPluginRemovesTheOldSubscriptionOnce()
+    {
+        List<string> removed = [];
+        GunsmithLuaHooks.Track(new object(), "Legacy", removed.Add);
+        GunsmithLuaHooks.OnPackagesSorted();
+        GunsmithLuaHooks.OnPackagesSorted();
+        Assert.Equal(["Legacy"], removed);
+        Assert.False(GunsmithLuaHooks.HasRegisteredHooks);
+    }
+
+    [Fact]
     public void SwitchingOwnerAndClearingUnregistersTrackedHooks()
     {
         List<string> removed = [];

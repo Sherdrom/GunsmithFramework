@@ -18,6 +18,8 @@
 
 旧包继续使用 `RegisterPackage`、`PendingPackages`、`CurrentPackage()` 和 `Config.*`。LuaCs 只负责读取旧配置，注册结束时将配置快照传给 C#。后续装配、库存、校验、渲染、属性和联机同步都由官方插件处理。运行期间再修改 Lua 表不会更新已导入的快照。
 
+LuaCs 可以排在 GunsmithFramework 上方。框架在整批模组加载完成后连接 LuaCs，并接收已经注册的旧配置。进入回合后在控制台运行 `GunsmithFrameworkValidate`，检查 `LuaCs connected` 和旧包 ID 列表。若显示 `inactive`，请检查 LuaCs 官方插件是否已启用并成功加载。若已连接但缺少目标包，请检查扩展包的 Lua 启动脚本及配置报错。
+
 同一模组的清单已声明 `GunsmithConfig` 时，兼容入口跳过旧配置脚本。同一包 ID 优先采用 XML。迁移时请将该包的所有定义一并转到 XML，保留原有包 ID、部件 ID、物品 identifier 和挂点路径。不同包仍通过 `imports` 显式共享。
 
 ## 1. 注册旧包

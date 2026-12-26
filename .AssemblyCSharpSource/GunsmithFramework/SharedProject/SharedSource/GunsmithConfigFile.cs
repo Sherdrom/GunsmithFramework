@@ -324,5 +324,7 @@ public sealed class GunsmithConfigFile(ContentPackage package, ContentPath path)
         var errors = GunsmithRuntime.Config.Errors().ToArray();
         foreach (string error in errors) { DebugConsole.AddWarning($"[GunsmithFramework] {error}"); }
         DebugConsole.NewMessage($"[GunsmithFramework] {errors.Length} errors, {GunsmithRuntime.Config.Weapons.Count} weapons.");
+        string bridge = GunsmithLuaHooks.HasRegisteredHooks ? "connected" : "inactive";
+        DebugConsole.NewMessage($"[GunsmithFramework] LuaCs {bridge}, legacy packages ({Legacy.Count}): {string.Join(", ", Legacy.Keys)}");
     }
 }

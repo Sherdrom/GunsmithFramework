@@ -18,16 +18,13 @@ public partial class GunsmithFramework : IBarotraumaPlugin
 
     public void Init()
     {
-        var packages = PluginServiceProvider.GetService<IContentPackageRetrievalService>();
-        Package = packages.ContentPackage;
+        Package = PluginServiceProvider.GetService<IContentPackageRetrievalService>().ContentPackage;
         PluginServiceProvider.GetService<IItemComponentRegistrar>().RegisterItemComponent<GunsmithData>();
         PluginServiceProvider.GetService<IContentFileRegistrar>().RegisterContentFile<GunsmithConfigFile>();
         Network = PluginServiceProvider.GetService<IGameNetwork>();
         Network.RegisterNetworkHeaders<GunsmithMessage>();
         InitializePlatform();
-        var harmony = PluginServiceProvider.GetService<IHarmonyProvider>();
-        harmony.PatchAll();
-        if (packages.IsDependencyPresent("luacs".ToIdentifier())) { GunsmithLuaHooks.Initialize(harmony.GetHarmony()); }
+        PluginServiceProvider.GetService<IHarmonyProvider>().PatchAll();
         var console = PluginServiceProvider.GetService<IDebugConsole>();
         console.RegisterCommand("GunsmithFrameworkValidate", "Validate Gunsmith packages",
             CommandFlags.DoNotRelayToServer, _ => GunsmithConfigFile.Validate());
@@ -39,7 +36,6 @@ public partial class GunsmithFramework : IBarotraumaPlugin
     {
         GunsmithQuickAttachmentBarrelSelectorPatch.PatchOptionalVce(
             PluginServiceProvider.GetService<IHarmonyProvider>().GetHarmony());
-        GunsmithLuaHooks.Attach();
         GunsmithConfigFile.Refresh();
     }
 

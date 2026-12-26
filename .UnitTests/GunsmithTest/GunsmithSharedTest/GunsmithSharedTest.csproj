@@ -21,6 +21,7 @@
     <None Include="$(RepoRoot)Examples/ThirdPartyXml/Gunsmith.xml" Link="Gunsmith.xml" CopyToOutputDirectory="PreserveNewest" />
     <Reference Include="Facepunch.Steamworks.Win64" Condition="'$(GunSmithPlatform)' == 'Windows'" HintPath="$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/Facepunch.Steamworks.Win64.dll" />
     <Reference Include="Facepunch.Steamworks.Posix64" Condition="'$(GunSmithPlatform)' != 'Windows'" HintPath="$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/Facepunch.Steamworks.Posix64.dll" />
+    <Reference Include="Farseer.NetStandard" HintPath="$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/Farseer.NetStandard.dll" />
     <Reference Include="Lidgren.NetStandard">
       <HintPath>$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/Lidgren.NetStandard.dll</HintPath>
     </Reference>

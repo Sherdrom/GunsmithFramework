@@ -4,8 +4,14 @@ using System.Text.Json.Nodes;
 namespace GunsmithFramework;
 
 // LuaCs is optional. Its only input is a snapshot of the old RegisterPackage tables.
+[HarmonyPatch]
 internal static class GunsmithLuaHooks
 {
+#if CLIENT
+    private const string LuaCsAssembly = "LuaCsForBarotraumaPluginClient";
+#else
+    private const string LuaCsAssembly = "LuaCsForBarotraumaPluginServer";
+#endif
     private const string Register = "GunsmithFrameworkRegisterLegacyConfig";
     private static object? registeredOwner;
     private static Action<string>? unregister;
@@ -13,16 +19,28 @@ internal static class GunsmithLuaHooks
     private static PropertyInfo? instance, hook;
     internal static bool HasRegisteredHooks => registeredOwner != null;
 
-    internal static void Initialize(Harmony harmony)
+    // OnContentLoaded runs per package, before plugins higher in the list have initialized.
+    [HarmonyPostfix, HarmonyPatch(typeof(ContentPackageManager.EnabledPackages), "SortContent")]
+    internal static void OnPackagesSorted()
     {
-        var assembly = AssemblyLoadContext.Default.Assemblies.FirstOrDefault(a =>
-            a.GetName().Name is "LuaCsForBarotraumaPluginClient" or "LuaCsForBarotraumaPluginServer");
+        // LuaCs keeps its runtime copy in the default context even after the plugin is disabled.
+        if (!PluginLoader.LoadedPlugins.Any(p => p.Assembly.GetName().Name == LuaCsAssembly))
+        {
+            if (HasRegisteredHooks) { Detach(); }
+            return;
+        }
+        if (hook == null) { Initialize(PluginServiceProvider.GetService<IHarmonyProvider>().GetHarmony()); }
+        Attach();
+    }
+
+    private static void Initialize(Harmony harmony)
+    {
+        var assembly = AssemblyLoadContext.Default.Assemblies.FirstOrDefault(a => a.GetName().Name == LuaCsAssembly);
         var service = assembly?.GetType("Barotrauma.LuaCs.PackageManagementService");
         var setup = assembly?.GetType("Barotrauma.LuaCsSetup");
-        if (service == null || setup == null) { return; }
-        instance = setup.GetProperty("Instance");
-        hook = setup.GetProperty("Hook");
-        if (service.GetMethod("ExecuteLoadedPackages") is not { } execute ||
+        instance = setup?.GetProperty("Instance");
+        hook = setup?.GetProperty("Hook");
+        if (service?.GetMethod("ExecuteLoadedPackages") is not { } execute ||
             service.GetMethod("StopRunningPackages") is not { } stop || hook == null || instance == null)
         {
             DebugConsole.AddWarning("[GunsmithFramework] Cannot find the LuaCs configuration API.");
@@ -30,17 +48,23 @@ internal static class GunsmithLuaHooks
         }
         try
         {
-            harmony.Patch(execute, prefix: new HarmonyMethod(typeof(GunsmithLuaHooks), nameof(Attach)));
+            harmony.Patch(execute, prefix: new HarmonyMethod(typeof(GunsmithLuaHooks), nameof(BeforeExecute)));
             harmony.Patch(stop, postfix: new HarmonyMethod(typeof(GunsmithLuaHooks), nameof(Detach)));
         }
         catch (Exception ex)
         {
             DebugConsole.AddWarning($"[GunsmithFramework] LuaCs reload hooks unavailable: {ex.GetBaseException().Message}");
         }
-        Attach();
     }
 
-    internal static void Attach()
+    private static void BeforeExecute()
+    {
+        // LuaCs can reset all callbacks without replacing its EventService instance.
+        Clear();
+        OnPackagesSorted();
+    }
+
+    private static void Attach()
     {
         try
         {
