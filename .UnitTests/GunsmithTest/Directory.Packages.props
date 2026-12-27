@@ -1,0 +1,3 @@
+<Project>
+  <Import Project="../../.AssemblyCSharpSource/Directory.Packages.props" />
+</Project>

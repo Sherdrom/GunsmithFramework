@@ -1,40 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Libs>..\..\..\.Tools/Refs</Libs>
+    <PlatformName>Windows</PlatformName>
+    <DefineConstants>$(DefineConstants);WINDOWS</DefineConstants>
   </PropertyGroup>
-  <Import Project="../Build.props"/>
-  
-  <PropertyGroup Condition="'$(Configuration)'=='Debug'">
-    <DefineConstants>TRACETRACE;CLIENT;WINDOWS</DefineConstants>
-    <TreatWarningsAsErrors>False</TreatWarningsAsErrors>
-  </PropertyGroup>
-
-  <PropertyGroup Condition="'$(Configuration)'=='Release'">
-    <DefineConstants>TRACETRACE;CLIENT;WINDOWS</DefineConstants>
-    <TreatWarningsAsErrors>False</TreatWarningsAsErrors>
-  </PropertyGroup>
-
-  <ItemGroup>
-    <Reference Include="LuaCsForBarotraumaPluginClient">
-      <HintPath>$(Libs)\Windows\LuaCsForBarotraumaPluginClient.dll</HintPath>
-    </Reference>
-    <Reference Include="Barotrauma">
-      <HintPath>$(Libs)\Windows\Barotrauma.dll</HintPath>
-    </Reference>
-    <Reference Include="BarotraumaCore">
-      <HintPath>$(Libs)\Windows\BarotraumaCore.dll</HintPath>
-    </Reference>
-    <Reference Include="MonoGame.Framework.Windows.NetStandard">
-      <HintPath>$(Libs)\MonoGame.Framework.Windows.NetStandard.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-
-  <Target Name="CopyFiles" AfterTargets="Build" Condition="'$(SkipModDeploy)' != 'true'">
-    <ItemGroup>
-      <Assemblies Include="$(TargetDir)$(TargetName).dll" />
-      <DepsFiles Include="$(TargetDir)$(TargetName).deps.json" />
-    </ItemGroup>
-    <Copy SourceFiles="@(Assemblies)" DestinationFiles="$(ModDeployDir)bin\Client\Windows\$(TargetName).dll" />
-    <Copy SourceFiles="@(DepsFiles)" DestinationFiles="$(ModDeployDir)bin\Client\Windows\$(TargetName).deps.json" />
-  </Target>
+  <Import Project="ClientItems.props" />
 </Project>

@@ -34,7 +34,7 @@ backpack.ParentInventory = characterInventory
 backpack.OwnInventory = backpackInventory
 availablePart.ParentInventory = backpackInventory
 
-dofile("Lua/Scripts/Gunsmith/Inventory.lua")
+dofile(".UnitTests/Legacy/Inventory.lua")
 
 local Inventory = GunsmithFramework.Inventory
 assert(Inventory.FindPartItem(character, "grip", sourceItem) == availablePart)

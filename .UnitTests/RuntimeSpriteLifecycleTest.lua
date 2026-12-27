@@ -5,10 +5,10 @@ local function read(name)
     return source
 end
 
-local hooks = read("GunsmithHooks.cs")
-assert(hooks:find('"GunsmithFrameworkClearRuntimeState"', 1, true))
-assert(hooks:find('"GunsmithFrameworkDebugSpriteState"', 1, true))
+local runtime = read("../../SharedProject/SharedSource/GunsmithRuntime.cs")
+assert(runtime:find("GunsmithApi.RemoveState(item)", 1, true))
+assert(runtime:find("ApplyVisuals(item, state, signature, stats)", 1, true))
 local patch = read("GunsmithSpritePatch.cs")
 assert(patch:find("nameof(Item.Remove)", 1, true))
 assert(patch:find("nameof(GameSession.EndRound)", 1, true))
-print("Lua and game lifecycle hooks remain registered")
+print("C# sprite state follows item and round lifecycle")

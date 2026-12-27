@@ -13,7 +13,6 @@ namespace GunsmithFramework
     internal static class GunsmithFabricatorRecipeFilterPatch
     {
         internal const string EnableAttributeName = "gunsmithframeworkbutton";
-        internal const string LuaHookName = "GunsmithFrameworkGetFabricatorPartItemIds";
 
         private static readonly HashSet<string> DefaultEnabledFabricatorPrefabIdentifiers = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -63,19 +62,7 @@ namespace GunsmithFramework
                 return identifiers;
             }
 
-            try
-            {
-                if (LuaCsSetup.Instance?.Hook is Barotrauma.LuaCs.Compatibility.ILuaCsHook hook)
-                {
-                    object? result = hook.Call(LuaHookName, weapon);
-                    identifiers.UnionWith(ParsePartItemIdentifierResult(result));
-                }
-            }
-            catch (Exception ex)
-            {
-                LuaCsSetup.PrintCsMessage($"[GunsmithFramework] Failed to query fabricator part item ids: {ex.Message}");
-            }
-
+            identifiers.UnionWith(GunsmithRuntime.Catalog(weapon).Keys);
             return identifiers;
         }
 

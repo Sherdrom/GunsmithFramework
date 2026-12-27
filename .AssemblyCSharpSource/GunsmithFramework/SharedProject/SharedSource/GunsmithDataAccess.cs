@@ -50,6 +50,8 @@ namespace GunsmithFramework
             return true;
         }
 
+        internal static bool HasComponent(Item item) => Find(item) != null;
+
         private static ItemComponent? Find(Item? item)
         {
             if (item == null)

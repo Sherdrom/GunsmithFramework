@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>GunSmith Anchor Editor</title>
+  <title>Gunsmith Anchor Editor</title>
   <style>
     :root {
       color-scheme: dark;
@@ -45,6 +45,14 @@
       font-weight: 600;
     }
 
+    header select { width: auto; min-width: 112px; }
+    .part-info, .hint { overflow-wrap: anywhere; }
+    .select-action, input, select { min-width: 0; }
+    .list { max-height: 25vh; overflow-y: auto; }
+    .xml-tools { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+    .xml-tools button { width: auto; white-space: nowrap; }
+    [hidden] { display: none !important; }
+
     main {
       display: grid;
       grid-template-columns: 280px minmax(520px, 1fr) 360px;
@@ -82,7 +90,7 @@
 
     .row {
       display: grid;
-      grid-template-columns: 92px 1fr;
+      grid-template-columns: 100px minmax(0, 1fr);
       gap: 8px;
       align-items: center;
       margin-bottom: 8px;
@@ -184,6 +192,8 @@
       gap: 8px;
       margin-top: 8px;
     }
+
+    .mode-row { grid-template-columns: minmax(0, 100px) max-content; }
 
     .mode-grid {
       display: grid;
@@ -290,12 +300,15 @@
     }
 
     .legend {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 6px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 4px;
       color: var(--muted);
       font-size: 12px;
     }
+
+    .legend span { white-space: nowrap; }
 
     .dot {
       display: inline-block;
@@ -311,76 +324,100 @@
     .orange { background: var(--orange); }
 
     @media (max-width: 1180px) {
-      main { grid-template-columns: 260px minmax(420px, 1fr); }
-      section.right { grid-column: 1 / -1; }
+      main { grid-template-columns: 236px minmax(300px, 1fr) 300px; }
+      .canvas-wrap { padding: 6px; }
+      .legend { font-size: 11px; }
+      .mode-grid button { font-size: 12px; padding-inline: 3px; }
+    }
+    @media (max-width: 880px) {
+      main { grid-template-columns: minmax(0, 1fr); height: auto; }
+      .canvas-wrap { height: 600px; }
+      .list { max-height: 200px; }
     }
   </style>
 </head>
 <body>
   <header>
-    <h1>GunSmith Anchor Editor</h1>
-    <div>单文件坐标工具 - 不读取或改写 Lua 配置</div>
+    <h1>Gunsmith Anchor Editor</h1>
+    <select id="language" aria-label="界面语言 / Language">
+      <option value="zh-CN">简体中文</option>
+      <option value="en">English</option>
+    </select>
   </header>
 
   <main>
     <section class="tools">
-      <div class="panel-title">项目与工具</div>
+      <div class="panel-title" data-en="Project & tools">项目与工具</div>
       <div class="group">
-        <div class="row"><label>精灵图</label><input id="imageFile" type="file" accept="image/*" multiple></div>
+        <div class="buttons">
+          <button id="readMod" class="primary" data-en="Open mod folder">读取 Mod 目录</button>
+          <button id="openXml" data-en="Import XML">导入 XML</button>
+        </div>
+        <input id="xmlFiles" type="file" accept=".xml" multiple hidden>
+        <div id="xmlPicker" class="xml-tools" hidden>
+          <select id="xmlTarget" aria-label="Weapon / Part"></select>
+          <button id="loadTarget" data-en="Load">载入</button>
+        </div>
+        <p class="hint" data-en="Read configs and textures via filelist.xml or select XML files. Source files stay read-only.">从 filelist.xml 读取配置和贴图，或选择多个 XML。原文件只读。</p>
+        <p id="projectStatus" class="hint" role="status"></p>
+      </div>
+      <div class="group">
+        <button id="importImages" data-en="Import sprites">导入精灵图</button>
+        <input id="imageFile" type="file" accept="image/*" multiple hidden>
         <div class="row">
-          <label>查看图片</label>
+          <label data-en="View image">查看图片</label>
           <div class="select-action">
             <select id="imageSelect"></select>
             <button id="deleteImage" class="danger" title="从当前工程移除选中的图片" aria-label="删除当前图片">×</button>
           </div>
         </div>
         <div class="buttons">
-          <button id="saveProject" class="primary">保存工程</button>
-          <button id="exportProjectPaths">导出(相对路径)</button>
-          <button id="exportProjectEmbedded">导出(内嵌图片)</button>
-          <button id="loadProjectButton">导入工程 JSON</button>
-          <button id="selectProjectRoot">项目根目录</button>
+          <button id="saveProject" class="primary" data-en="Save project">保存工程</button>
+          <button id="exportProjectPaths" data-en="Export paths">导出(相对路径)</button>
+          <button id="exportProjectEmbedded" data-en="Embed images">导出(内嵌图片)</button>
+          <button id="loadProjectButton" data-en="Open JSON">导入工程 JSON</button>
+          <button id="selectProjectRoot" data-en="Project folder">项目根目录</button>
         </div>
         <input id="loadProject" type="file" accept="application/json" hidden>
-        <p id="projectStatus" class="hint">打开工程 JSON 后会按 filelist.xml 定位项目根目录；相对路径导出不会写入图片 DataURL。</p>
+        <p class="hint" data-en="Save edits as project JSON. Choose the project folder to reload relative textures.">工程 JSON 保存编辑进度。用项目根目录重新载入相对路径贴图。</p>
       </div>
 
       <div class="group">
-        <div class="row"><label>模式</label><span id="modeLabel">框选 source</span></div>
+        <div class="row mode-row"><label data-en="Mode">模式</label><span id="modeLabel">框选 source</span></div>
         <div class="mode-grid">
-          <button data-mode="source" class="active">框 source</button>
-          <button data-mode="attach">取 attachPoint</button>
-          <button data-mode="root">取 rootSocket</button>
-          <button data-mode="anchor">取 mount.anchor</button>
-          <button data-mode="pan">移动视图</button>
-          <button id="fitImage">适配图片</button>
+          <button data-mode="source" class="active" data-en="Select source">框选 source</button>
+          <button data-mode="attach" data-en="Pick attachPoint">取 attachPoint</button>
+          <button data-mode="root" data-en="Pick rootSocket">取 rootSocket</button>
+          <button data-mode="anchor" data-en="Pick anchor">取 anchor</button>
+          <button data-mode="pan" data-en="Pan">移动视图</button>
+          <button id="fitImage" data-en="Fit image">适配图片</button>
         </div>
-        <p class="hint">source/attachPoint 在上方图片画布操作；rootSocket/mount.anchor 在下方预览画布操作。</p>
+        <p class="hint" data-en="Select source and pick attachPoint on the top image. Pick the weapon’s rootSocket and each Mount’s anchor in the preview below. Use arrow keys to nudge, or Shift + arrows for steps of 10.">在上图框选 source、拾取 attachPoint。在下方预览中拾取枪身的 rootSocket 和挂点的 anchor。方向键微调，按住 Shift 每次移动 10。</p>
       </div>
 
       <div class="group">
-        <div class="row"><label>缩放</label><input id="zoom" type="range" min="0.25" max="8" step="0.25" value="1"></div>
-        <div class="row"><label>网格</label><input id="showGrid" type="checkbox" checked></div>
+        <div class="row"><label data-en="Zoom">缩放</label><input id="zoom" type="range" min="0.25" max="8" step="0.25" value="1"></div>
+        <div class="row"><label data-en="Grid">网格</label><input id="showGrid" type="checkbox" checked></div>
         <div class="row">
-          <label>背景</label>
+          <label data-en="Background">背景</label>
           <select id="backgroundColor">
-            <option value="dark">深色</option>
-            <option value="white">白色</option>
-            <option value="green">绿色</option>
+            <option value="dark" data-en="Dark">深色</option>
+            <option value="white" data-en="White">白色</option>
+            <option value="green" data-en="Green">绿色</option>
           </select>
         </div>
         <div class="legend">
-          <span><i class="dot blue"></i>root</span>
-          <span><i class="dot green"></i>attach</span>
+          <span><i class="dot blue"></i>rootSocket</span>
+          <span><i class="dot green"></i>attachPoint</span>
           <span><i class="dot orange"></i>anchor</span>
         </div>
       </div>
 
       <div class="group">
-        <div class="row"><label>画布宽</label><input id="canvasW" type="number" value="640"></div>
-        <div class="row"><label>画布高</label><input id="canvasH" type="number" value="260"></div>
-        <div class="row"><label>root x</label><input id="rootX" type="number" value="209"></div>
-        <div class="row"><label>root y</label><input id="rootY" type="number" value="160"></div>
+        <div class="row"><label for="canvasW" data-en="canvas width">canvas 宽</label><input id="canvasW" type="number" value="640"></div>
+        <div class="row"><label for="canvasH" data-en="canvas height">canvas 高</label><input id="canvasH" type="number" value="260"></div>
+        <div class="row"><label for="rootX">rootSocket x</label><input id="rootX" type="number" step="any" value="209"></div>
+        <div class="row"><label for="rootY">rootSocket y</label><input id="rootY" type="number" step="any" value="160"></div>
       </div>
 
     </section>
@@ -399,65 +436,75 @@
     </section>
 
     <section class="right">
-      <div class="panel-title">部件</div>
+      <div class="panel-title" data-en="Weapon and parts">武器与部件</div>
       <div class="group">
         <div id="partList" class="list"></div>
       </div>
 
       <div class="group">
         <div class="buttons">
-          <button id="addPart" class="primary">新增部件</button>
-          <button id="duplicatePart">复制部件</button>
-          <button id="deletePart" class="danger">删除部件</button>
-          <button id="loadM4Example">填入 M4 示例</button>
+          <button id="addPart" class="primary" data-en="Add part">新增部件</button>
+          <button id="duplicatePart" data-en="Duplicate">复制部件</button>
+          <button id="deletePart" class="danger" data-en="Delete part">删除部件</button>
+          <button id="loadM4Example" data-en="Load example">载入装配示例</button>
         </div>
       </div>
 
       <div class="group">
-        <div class="row"><label>part id</label><input id="partId"></div>
-        <div class="row"><label>名称</label><input id="partName"></div>
-        <div class="row"><label>type</label><input id="partType"></div>
-        <div class="row"><label>texture</label><select id="partImageIndex"></select></div>
-        <div class="row"><label>父部件</label><select id="parentIndex"></select></div>
-        <div class="row"><label>path</label><input id="mountPath" placeholder="barrel / handguard / top_rail"></div>
+        <div class="row"><label>id</label><input id="partId"></div>
+        <div class="row"><label data-en="Project label">工程内名称</label><input id="partName"></div>
+        <div class="row"><label>category</label><input id="partType"></div>
+        <div class="row"><label>tags</label><input id="provides" placeholder="tag1,tag2"></div>
+        <div class="row"><label>Visual</label><input id="hasVisual" type="checkbox" checked></div>
+        <div class="row"><label data-en="Sprite">图片</label><select id="partImageIndex"></select></div>
+        <div class="row"><label for="texture">texture</label><input id="texture" placeholder="%ModDir%/Sprites/parts.png"></div>
+        <div class="row"><label for="parentIndex" data-en="Parent">父级</label><select id="parentIndex"></select></div>
+        <div class="row"><label for="mountPath">Mount id</label><input id="mountPath" placeholder="optic"></div>
         <div class="row"><label>order</label><input id="order" type="number"></div>
-        <div class="row"><label>scale</label><input id="scale" type="number" step="0.05"></div>
+        <div class="row"><label>scale</label><input id="scale" type="number" min="0" step="any"></div>
         <div class="field-pair">
-          <div class="pair-label">source 起点 x / y</div>
+          <div class="pair-label" data-en="source origin x / y">source 起点 x / y</div>
           <div class="row tight">
             <input id="sourceX" type="number" placeholder="source x">
             <input id="sourceY" type="number" placeholder="source y">
           </div>
         </div>
         <div class="field-pair">
-          <div class="pair-label">source 尺寸 w / h</div>
+          <div class="pair-label" data-en="source size w / h">source 尺寸 w / h</div>
           <div class="row tight">
             <input id="sourceW" type="number" placeholder="source w">
             <input id="sourceH" type="number" placeholder="source h">
           </div>
         </div>
         <div class="field-pair">
-          <div class="pair-label">attachPoint x / y</div>
+          <div class="row"><label data-en="Position by">定位方式</label><select id="position">
+            <option value="attachPoint">attachPoint</option>
+            <option value="relativeOffset">relativeOffset</option>
+          </select></div>
           <div class="row tight">
-            <input id="attachX" type="number" placeholder="attach x">
-            <input id="attachY" type="number" placeholder="attach y">
+            <input id="attachX" type="number" step="any" placeholder="x">
+            <input id="attachY" type="number" step="any" placeholder="y">
           </div>
         </div>
         <div class="field-pair">
-          <div class="pair-label">mount.anchor x / y</div>
+          <div class="row"><label data-en="Edit anchor">编辑挂点</label><select id="anchorTarget"></select></div>
+          <div class="pair-label">Mount.anchor x / y</div>
           <div class="row tight">
-            <input id="anchorX" type="number" placeholder="anchor x">
-            <input id="anchorY" type="number" placeholder="anchor y">
+            <input id="anchorX" type="number" step="any" placeholder="anchor x">
+            <input id="anchorY" type="number" step="any" placeholder="anchor y">
           </div>
         </div>
         <div class="buttons">
-          <button id="applyFields" class="primary">应用字段</button>
-          <button id="exportLua">生成 Lua 片段</button>
+          <button id="applyFields" class="primary" data-en="Apply fields">应用字段</button>
+          <button id="exportXml" data-en="Generate XML">生成 XML 片段</button>
         </div>
       </div>
 
       <div class="group">
-        <textarea id="exportText" spellcheck="false"></textarea>
+        <p class="hint" data-en="Replace Weapon or Part in its original file. Put Mount on the parent Weapon or Part.">在原文件中替换 Weapon 或 Part。将 Mount 放在父级 Weapon 或 Part 下。</p>
+        <textarea id="exportText" spellcheck="false" aria-label="XML"></textarea>
+        <button id="copyXml" data-en="Copy XML">复制 XML</button>
+        <button id="exportLua" data-en="Legacy project · Export Lua" hidden>旧工程 · 导出 Lua</button>
       </div>
     </section>
   </main>
@@ -497,29 +544,56 @@
       projectRootName: "",
       projectName: "",
       saveImageMode: "paths",
+      anchorIndex: -1,
       selected: 0,
       parts: [
-        createPart("M4_receiver_std", "M4 标准机匣", "receiver", null, "receiver", 30)
+        createPart("my_carbine", "", "", null, "", 30)
       ],
       drag: null
     };
 
     const el = {};
     for (const id of [
+      "language", "readMod", "openXml", "xmlFiles", "xmlPicker", "xmlTarget", "loadTarget", "importImages",
+      "provides", "texture", "hasVisual", "position", "anchorTarget", "copyXml",
       "imageFile", "imageSelect", "deleteImage", "saveProject", "exportProjectPaths", "exportProjectEmbedded", "loadProjectButton", "selectProjectRoot", "loadProject",
       "projectStatus", "fitImage", "zoom", "showGrid", "backgroundColor",
       "canvasW", "canvasH", "rootX", "rootY", "addPart", "duplicatePart", "deletePart", "loadM4Example",
       "sheetCanvas", "previewCanvas", "sheetHud", "previewHud", "partList", "partId", "partName", "partType",
       "partImageIndex", "parentIndex", "mountPath", "order", "scale", "sourceX", "sourceY", "sourceW", "sourceH", "attachX",
-      "attachY", "anchorX", "anchorY", "applyFields", "exportLua", "exportText", "modeLabel"
+      "attachY", "anchorX", "anchorY", "applyFields", "exportXml", "exportLua", "exportText", "modeLabel"
     ]) {
       el[id] = document.getElementById(id);
+    }
+
+    function tr(zh, en) {
+      return document.documentElement.lang === "en" ? en : zh;
+    }
+
+    function setLanguage(language) {
+      document.documentElement.lang = language === "en" ? "en" : "zh-CN";
+      el.language.value = document.documentElement.lang;
+      try { localStorage.setItem("gunsmith.anchor.language", el.language.value); } catch {}
+      for (const node of document.querySelectorAll("[data-en]")) {
+        node.dataset.zh ??= node.textContent;
+        node.textContent = tr(node.dataset.zh, node.dataset.en);
+      }
+      el.deleteImage.title = el.deleteImage.ariaLabel = tr("从当前工程移除选中的图片", "Remove this image from the project");
+      el.sheetHud.textContent = tr("原图", "Sheet") + " · –, –";
+      el.previewHud.textContent = tr("预览", "Preview") + " · –, –";
+      el.projectStatus.textContent = imageLoadStatusSuffix();
+      setMode(state.mode);
+      draw();
     }
 
     function createPart(id, name, type, parentIndex, mountPath, order) {
       return {
         id,
         name,
+        provides: type,
+        texture: "",
+        hasVisual: true,
+        mounts: [],
         type,
         parentIndex,
         mountPath,
@@ -535,6 +609,10 @@
 
     function selectedPart() {
       return state.parts[state.selected] || null;
+    }
+
+    function isWeapon(part) {
+      return part.weapon ?? (part.parentIndex === null && !part.standalone);
     }
 
     function activeImageEntry() {
@@ -554,6 +632,8 @@
       if (!Number.isInteger(part.imageIndex)) part.imageIndex = 0;
       if (part.imageIndex < 0 || part.imageIndex >= state.images.length) part.imageIndex = 0;
       if (typeof part.visible !== "boolean") part.visible = true;
+      part.hasVisual ??= true;
+      part.mounts ??= [];
       return part;
     }
 
@@ -561,12 +641,13 @@
       const options = state.images
         .map((entry, index) => {
           const label = entry.path || entry.name || `image_${index + 1}`;
-          return `<option value="${index}">${escapeHtml(label)}${entry.image ? "" : " [未加载]"}</option>`;
+          return `<option value="${index}">${escapeHtml(label)}${entry.image ? "" : tr(" [未加载]", " [missing]")}</option>`;
         })
         .join("");
-      el.imageSelect.innerHTML = options || `<option value="">未导入图片</option>`;
-      el.partImageIndex.innerHTML = options || `<option value="">未导入图片</option>`;
+      el.imageSelect.innerHTML = options || `<option value="">${tr("未导入图片", "No images")}</option>`;
+      el.partImageIndex.innerHTML = options || `<option value="">${tr("未导入图片", "No images")}</option>`;
       el.imageSelect.value = state.images.length ? String(state.activeImageIndex) : "";
+      el.imageSelect.title = el.imageSelect.selectedOptions[0]?.textContent || "";
       el.deleteImage.disabled = !state.images.length;
       const part = selectedPart();
       el.partImageIndex.value = part && state.images.length ? String(part.imageIndex || 0) : "";
@@ -748,8 +829,13 @@
     function selectPart(index) {
       if (!Number.isInteger(index) || index < 0 || index >= state.parts.length) return;
       state.selected = index;
+      el.exportText.value = "";
+      state.anchorIndex = -1;
       const part = selectedPart();
-      if (part && Number.isInteger(part.imageIndex)) state.activeImageIndex = part.imageIndex;
+      if (part?.hasVisual && part.imageIndex !== state.activeImageIndex) {
+        state.activeImageIndex = part.imageIndex;
+        if (activeImageEntry()?.image) fitImage();
+      }
       refreshPartPanel();
       drawSheet();
       drawPreview();
@@ -764,7 +850,7 @@
       ctx.fillRect(0, 0, rect.width, rect.height);
       const entry = activeImageEntry();
       if (!entry?.image) {
-        drawCenteredText(ctx, rect, entry ? "图片未加载，请选择项目根目录" : "导入一张或多张精灵图后开始取点");
+        drawCenteredText(ctx, rect, entry ? tr("图片未加载，请选择项目根目录", "Image unavailable. Select the project folder.") : tr("导入精灵图或读取 Mod 目录开始取点", "Import sprites or open a mod folder to start"));
         return;
       }
 
@@ -774,13 +860,14 @@
 
       state.parts.forEach((part, index) => {
         normalizePart(part);
-        if (part.imageIndex !== state.activeImageIndex) return;
+        if (!part.hasVisual || part.imageIndex !== state.activeImageIndex) return;
         const color = index === state.selected ? "#65b7ff" : "rgba(255,255,255,0.45)";
         const a = sheetToScreen({ x: part.source.x, y: part.source.y });
         ctx.strokeStyle = color;
         ctx.lineWidth = index === state.selected ? 2 : 1;
         ctx.strokeRect(a.x, a.y, part.source.w * state.sheet.zoom, part.source.h * state.sheet.zoom);
-        const p = sheetToScreen({ x: part.source.x + part.attachPoint.x, y: part.source.y + part.attachPoint.y });
+        const point = sheetPointFor(part);
+        const p = sheetToScreen({ x: part.source.x + point.x, y: part.source.y + point.y });
         drawCross(ctx, p.x, p.y, "#65d486", 5);
         if (index === state.selected) drawSourceHandles(ctx, a.x, a.y, part.source.w * state.sheet.zoom, part.source.h * state.sheet.zoom);
       });
@@ -824,18 +911,14 @@
       ctx.strokeStyle = state.background === "dark" ? "#3a4452" : "rgba(0,0,0,0.35)";
       ctx.strokeRect(topLeft.x, topLeft.y, state.canvas.w * state.preview.zoom, state.canvas.h * state.preview.zoom);
 
-      if (!state.images.length) {
-        drawCenteredText(ctx, rect, "当前武器预览");
-        return;
-      }
-
       const layouts = computeLayouts();
-      const sorted = [...state.parts.keys()].sort((a, b) => state.parts[a].order - state.parts[b].order);
+      const order = part => incomingMount(part)?.visualOrder ?? part.order;
+      const sorted = [...state.parts.keys()].sort((a, b) => order(state.parts[a]) - order(state.parts[b]));
       ctx.imageSmoothingEnabled = false;
       for (const index of sorted) {
         const part = state.parts[index];
         normalizePart(part);
-        if (!isPartVisible(part)) continue;
+        if (!part.hasVisual || !isPartVisible(part)) continue;
         const layout = layouts[index];
         const entry = imageEntryForPart(part);
         if (!layout) continue;
@@ -850,62 +933,77 @@
         );
       }
 
-      const root = previewToScreen(state.rootSocket);
-      drawCross(ctx, root.x, root.y, "#65b7ff", 7);
-      drawLabel(ctx, root.x + 8, root.y - 10, "rootSocket", "#65b7ff");
-
       state.parts.forEach((part, index) => {
-        normalizePart(part);
-        if (!isPartVisible(part)) return;
         const layout = layouts[index];
-        if (!layout) return;
-        const attach = previewToScreen({
-          x: layout.x + part.attachPoint.x * part.scale,
-          y: layout.y + part.attachPoint.y * part.scale
-        });
-        drawCross(ctx, attach.x, attach.y, "#65d486", 5);
-        if (index === state.selected) drawLabel(ctx, attach.x + 8, attach.y - 10, part.id, "#65d486");
-
-        if (part.parentIndex !== null && layouts[part.parentIndex]) {
-          const parent = state.parts[part.parentIndex];
-          const parentLayout = layouts[part.parentIndex];
-          const anchor = previewToScreen({
-            x: parentLayout.x + (parent.attachPoint.x + part.anchor.x) * parent.scale,
-            y: parentLayout.y + (parent.attachPoint.y + part.anchor.y) * parent.scale
-          });
-          drawCross(ctx, anchor.x, anchor.y, "#ffb45f", 5);
-        }
+        if (!layout || !isPartVisible(part)) return;
+        const point = previewToScreen(layout.anchor);
+        const root = part.parentIndex === null;
+        drawCross(ctx, point.x, point.y, root ? "#65b7ff" : "#65d486", root ? 7 : 5);
+        if (index === state.selected) drawLabel(ctx, point.x + 8, point.y - 10, part.id, "#65d486");
       });
+      const target = anchorTarget();
+      const owner = layouts[target?.owner];
+      if (owner && target.mount.anchor) {
+        const point = previewToScreen(mountPoint(owner, target.mount.anchor));
+        drawCross(ctx, point.x, point.y, "#ffb45f", 6);
+        if (state.anchorIndex >= 0) drawLabel(ctx, point.x + 8, point.y + 18, target.mount.path, "#ffb45f");
+      }
+    }
+
+    function incomingMount(part) {
+      return state.parts[part.parentIndex]?.mounts?.find(m => m.path === part.mountPath);
+    }
+
+    function anchorTarget() {
+      const part = selectedPart();
+      if (!part) return null;
+      const mount = part.mounts?.[state.anchorIndex];
+      if (mount) return { owner: state.selected, mount };
+      return part.parentIndex === null ? null : { owner: part.parentIndex, mount: incomingMount(part) || part };
+    }
+
+    function rootSocket(part = selectedPart()) {
+      const seen = new Set();
+      while (part && part.parentIndex !== null && !seen.has(part)) {
+        seen.add(part);
+        part = state.parts[part.parentIndex];
+      }
+      return part?.socket ?? state.rootSocket;
+    }
+
+    function sheetPointFor(part) {
+      const offset = part.relativeOffset;
+      return offset ? { x: -offset.x / part.scale, y: -offset.y / part.scale } : part.attachPoint;
+    }
+
+    function mountPoint(layout, anchor) {
+      return {
+        x: layout.origin.x + anchor.x * layout.scale,
+        y: layout.origin.y + anchor.y * layout.scale
+      };
     }
 
     function computeLayouts() {
       const layouts = {};
       const resolving = new Set();
-      const resolve = (index) => {
+      const resolve = index => {
         if (layouts[index]) return layouts[index];
-        if (resolving.has(index)) return null;
         const part = state.parts[index];
-        if (!part) return null;
+        if (!part || resolving.has(index)) return null;
         resolving.add(index);
-        let anchor = state.rootSocket;
-        if (part.parentIndex !== null && state.parts[part.parentIndex]) {
-          const parentLayout = resolve(part.parentIndex);
-          const parent = state.parts[part.parentIndex];
-          if (!parentLayout) {
-            resolving.delete(index);
-            return null;
-          }
-          anchor = {
-            x: parentLayout.x + (parent.attachPoint.x + part.anchor.x) * parent.scale,
-            y: parentLayout.y + (parent.attachPoint.y + part.anchor.y) * parent.scale
-          };
+        let anchor = part.socket ?? state.rootSocket;
+        if (part.parentIndex !== null) {
+          const parent = resolve(part.parentIndex);
+          const offset = (incomingMount(part) || part).anchor;
+          if (!parent || !offset) return null;
+          anchor = mountPoint(parent, offset);
         }
-        layouts[index] = {
-          x: anchor.x - part.attachPoint.x * part.scale,
-          y: anchor.y - part.attachPoint.y * part.scale
-        };
+        const scale = part.hasVisual === false ? 1 : part.scale;
+        const offset = part.hasVisual === false ? null : part.relativeOffset;
+        const origin = offset ? { x: anchor.x + offset.x, y: anchor.y + offset.y } : anchor;
+        const point = offset || part.hasVisual === false ? { x: 0, y: 0 } : part.attachPoint;
         resolving.delete(index);
-        return layouts[index];
+        return layouts[index] = { anchor, origin, scale, x: origin.x - point.x * scale, y: origin.y - point.y * scale };
       };
       state.parts.forEach((_, index) => resolve(index));
       return layouts;
@@ -956,6 +1054,7 @@
     }
 
     function renderPartList() {
+      const scroll = el.partList.scrollTop;
       el.partList.innerHTML = "";
       state.parts.forEach((part, index) => {
         normalizePart(part);
@@ -963,32 +1062,57 @@
         const item = document.createElement("div");
         item.className = "part-item" + (index === state.selected ? " active" : "") + (visible ? "" : " hidden-layer");
         item.dataset.index = String(index);
+        const action = visible ? tr("隐藏图层", "Hide layer") : tr("显示图层", "Show layer");
         item.innerHTML = `
-          <button class="visibility-toggle ${visible ? "visible" : "hidden"}" data-action="toggle-visibility" title="${visible ? "隐藏图层" : "显示图层"}" aria-label="${visible ? "隐藏图层" : "显示图层"}">${visible ? "👁" : "⊘"}</button>
-          <div class="part-info"><strong>${escapeHtml(part.id)}</strong><small>${escapeHtml(part.type)} | parent: ${part.parentIndex === null ? "root" : state.parts[part.parentIndex]?.id || "?"}</small></div>
+          <button class="visibility-toggle ${visible ? "visible" : "hidden"}" data-action="toggle-visibility" title="${action}" aria-label="${action}">${visible ? "👁" : "⊘"}</button>
+          <div class="part-info"><strong>${escapeHtml(part.id)}</strong><small>${escapeHtml(isWeapon(part) ? "Weapon" : part.type || part.provides || "Part")} · ${escapeHtml(part.parentIndex === null ? "—" : state.parts[part.parentIndex]?.id || "?")}</small></div>
         `;
         el.partList.appendChild(item);
       });
+      el.partList.scrollTop = scroll;
     }
 
     function syncFields() {
       el.canvasW.value = state.canvas.w;
       el.canvasH.value = state.canvas.h;
-      el.rootX.value = state.rootSocket.x;
-      el.rootY.value = state.rootSocket.y;
+      el.rootX.value = rootSocket().x;
+      el.rootY.value = rootSocket().y;
       refreshImageSelects();
       const part = selectedPart();
+      el.exportLua.hidden = !state.legacyProject || state.parts.some(p => p.xml || !p.hasVisual || p.relativeOffset);
       if (!part) return;
       normalizePart(part);
-      const previousParent = el.parentIndex.value;
-      el.parentIndex.innerHTML = `<option value="">root</option>` + state.parts
-        .map((candidate, index) => index === state.selected ? "" : `<option value="${index}">${escapeHtml(candidate.id)}</option>`)
+      const descendants = new Set();
+      function visit(index) {
+        if (descendants.has(index)) return;
+        descendants.add(index);
+        state.parts.forEach((child, i) => { if (child.parentIndex === index) visit(i); });
+      }
+      visit(state.selected);
+      el.parentIndex.innerHTML = `<option value="">${tr("无父级", "No parent")}</option>` + state.parts
+        .map((candidate, index) => descendants.has(index) ? "" : `<option value="${index}">${escapeHtml(candidate.id)}</option>`)
         .join("");
       el.parentIndex.value = part.parentIndex === null ? "" : String(part.parentIndex);
-      if (previousParent !== el.parentIndex.value) el.parentIndex.value = part.parentIndex === null ? "" : String(part.parentIndex);
       el.partId.value = part.id;
       el.partName.value = part.name;
       el.partType.value = part.type;
+      el.provides.value = part.provides || "";
+      const weapon = isWeapon(part);
+      el.partType.disabled = el.provides.disabled = weapon;
+      el.mountPath.disabled = part.parentIndex === null;
+      el.parentIndex.disabled = !!part.weapon;
+      el.partType.placeholder = part.provides?.split(",")[0] || "";
+      el.hasVisual.checked = part.hasVisual;
+      el.texture.value = textureFor(part);
+      el.position.value = part.relativeOffset ? "relativeOffset" : "attachPoint";
+      el.attachX.placeholder = el.position.value + " x";
+      el.attachY.placeholder = el.position.value + " y";
+      for (const control of [el.texture, el.partImageIndex, el.order, el.scale, el.sourceX, el.sourceY, el.sourceW,
+          el.sourceH, el.attachX, el.attachY, el.position]) control.disabled = !part.hasVisual;
+      el.anchorTarget.replaceChildren(new Option(part.parentIndex === null ? "—" : tr("父挂点", "Parent mount"), "-1"));
+      part.mounts.forEach((mount, i) => el.anchorTarget.add(new Option(mount.path, i)));
+      el.anchorTarget.value = String(state.anchorIndex);
+      el.anchorTarget.disabled = !part.mounts.length;
       el.partImageIndex.value = state.images.length ? String(part.imageIndex || 0) : "";
       el.mountPath.value = part.mountPath;
       el.order.value = part.order;
@@ -997,47 +1121,378 @@
       el.sourceY.value = part.source.y;
       el.sourceW.value = part.source.w;
       el.sourceH.value = part.source.h;
-      el.attachX.value = part.attachPoint.x;
-      el.attachY.value = part.attachPoint.y;
-      el.anchorX.value = part.anchor.x;
-      el.anchorY.value = part.anchor.y;
+      const position = part.relativeOffset || part.attachPoint;
+      el.attachX.value = position.x;
+      el.attachY.value = position.y;
+      const target = anchorTarget();
+      el.anchorX.disabled = el.anchorY.disabled = !target;
+      el.anchorX.value = target?.mount.anchor?.x ?? "";
+      el.anchorY.value = target?.mount.anchor?.y ?? "";
+    }
+
+    function textureFor(part) {
+      if (part.texture || part.hasVisual === false) return part.texture || "";
+      const image = imageEntryForPart(part);
+      const path = normalizePath(image?.path || image?.name);
+      return !path || /^(%ModDir%\/|Content\/)/i.test(path) ? path : "%ModDir%/" + path;
     }
 
     function applyFields() {
-      state.canvas.w = number(el.canvasW.value, state.canvas.w);
-      state.canvas.h = number(el.canvasH.value, state.canvas.h);
-      state.preview.fitted = false;
-      state.rootSocket.x = number(el.rootX.value, state.rootSocket.x);
-      state.rootSocket.y = number(el.rootY.value, state.rootSocket.y);
+      const w = Math.max(1, Math.trunc(number(el.canvasW.value, state.canvas.w)));
+      const h = Math.max(1, Math.trunc(number(el.canvasH.value, state.canvas.h)));
+      if (w !== state.canvas.w || h !== state.canvas.h) state.preview.fitted = false;
+      state.canvas = { w, h };
+      const socket = rootSocket();
+      socket.x = number(el.rootX.value, socket.x);
+      socket.y = number(el.rootY.value, socket.y);
       const part = selectedPart();
       if (part) {
         part.id = el.partId.value.trim() || part.id;
-        part.name = el.partName.value.trim() || part.name;
-        part.type = el.partType.value.trim() || part.type;
-        if (state.images.length && el.partImageIndex.value !== "") {
-          part.imageIndex = Number(el.partImageIndex.value);
-          state.activeImageIndex = part.imageIndex;
+        part.name = el.partName.value.trim();
+        part.provides = el.provides.value.trim();
+        part.hasVisual = el.hasVisual.checked;
+        part.texture = normalizeSlashes(el.texture.value.trim());
+        const target = anchorTarget();
+        if (target && (el.anchorX.value || el.anchorY.value)) {
+          target.mount.anchor = { x: number(el.anchorX.value, 0), y: number(el.anchorY.value, 0) };
         }
-        part.parentIndex = el.parentIndex.value === "" ? null : Number(el.parentIndex.value);
+        part.type = el.partType.value.trim();
+        const parent = el.parentIndex.value === "" ? null : Number(el.parentIndex.value);
+        if (parent !== part.parentIndex) {
+          state.anchorIndex = -1;
+          part.anchor = { ...(incomingMount(part)?.anchor || part.anchor) };
+          if (parent === null) part.socket = { ...socket };
+        }
+        part.parentIndex = parent;
         part.mountPath = el.mountPath.value.trim() || part.mountPath;
-        part.order = number(el.order.value, part.order);
-        part.scale = Math.max(number(el.scale.value, part.scale), 0.01);
+        part.order = Math.trunc(number(el.order.value, part.order));
+        const scale = number(el.scale.value, part.scale);
+        if (scale > 0) part.scale = scale;
         part.source = {
-          x: number(el.sourceX.value, part.source.x),
-          y: number(el.sourceY.value, part.source.y),
-          w: Math.max(number(el.sourceW.value, part.source.w), 1),
-          h: Math.max(number(el.sourceH.value, part.source.h), 1)
+          x: Math.trunc(number(el.sourceX.value, part.source.x)),
+          y: Math.trunc(number(el.sourceY.value, part.source.y)),
+          w: Math.max(Math.trunc(number(el.sourceW.value, part.source.w)), 1),
+          h: Math.max(Math.trunc(number(el.sourceH.value, part.source.h)), 1)
         };
-        part.attachPoint = {
-          x: number(el.attachX.value, part.attachPoint.x),
-          y: number(el.attachY.value, part.attachPoint.y)
-        };
-        part.anchor = {
-          x: number(el.anchorX.value, part.anchor.x),
-          y: number(el.anchorY.value, part.anchor.y)
-        };
+        const position = part.relativeOffset || part.attachPoint;
+        position.x = number(el.attachX.value, position.x);
+        position.y = number(el.attachY.value, position.y);
       }
       draw();
+    }
+
+    function readXml(text, name) {
+      if (/<!DOCTYPE/i.test(text)) throw new Error("DOCTYPE");
+      const doc = new DOMParser().parseFromString(text, "application/xml");
+      if (doc.querySelector("parsererror") || doc.documentElement.tagName !== name) {
+        throw new Error(tr("无效的 XML 根元素 ", "Invalid XML, expected ") + "<" + name + ">");
+      }
+      return doc.documentElement;
+    }
+
+    function xmlText(node) {
+      return new XMLSerializer().serializeToString(node);
+    }
+
+    function required(node, key) {
+      const value = node?.getAttribute(key)?.trim();
+      if (!value) throw new Error((node?.tagName || "XML") + " · " + tr("缺少 ", "Missing ") + key);
+      return value;
+    }
+
+    function coordinates(node, key) {
+      const value = required(node, key);
+      const values = value.split(",").map(v => v.trim() ? Number(v) : NaN);
+      const [x, y, w, h] = values;
+      const rect = key === "source";
+      if (!values.every(Number.isFinite) || values.length !== (rect ? 4 : 2) ||
+          (rect && (!values.every(Number.isInteger) || w <= 0 || h <= 0))) {
+        throw new Error(tr("坐标无效 ", "Invalid coordinates for ") + key + " = " + value);
+      }
+      return rect ? { x, y, w, h } : { x, y };
+    }
+
+    function readPart(node, defaults, templates) {
+      const id = required(node, "id");
+      const weapon = node.tagName === "Weapon";
+      const type = node.getAttribute("category") ?? defaults.category ?? "";
+      const provides = node.getAttribute("tags") ?? defaults.tags ?? "";
+      if (!weapon && !provides) throw new Error(id + " · " + tr("缺少 tags", "Missing tags"));
+      const part = createPart(id, "", type, null, "", 0);
+      Object.assign(part, { weapon, provides, defaults, xml: xmlText(node) });
+      if (weapon) {
+        const { x: w, y: h } = coordinates(node, "canvas");
+        part.canvas = { w, h };
+        part.socket = coordinates(node, "rootSocket");
+      }
+      const visual = node.querySelector("Visual");
+      part.hasVisual = !!visual;
+      if (visual) {
+        part.texture = visual.getAttribute("texture") ?? defaults.texture;
+        part.order = Number(visual.getAttribute("order") ?? defaults.order ?? 0);
+        part.scale = Number(visual.getAttribute("scale") ?? defaults.scale ?? 1);
+        if (!part.texture || !Number.isInteger(part.order) || !Number.isFinite(part.scale) || part.scale <= 0 ||
+            visual.hasAttribute("attachPoint") === visual.hasAttribute("relativeOffset")) {
+          throw new Error(id + " · " + tr("请检查 Visual 的贴图、层级、缩放与定位方式", "Check Visual texture, order, scale and position"));
+        }
+        part.source = coordinates(visual, "source");
+        const mode = visual.hasAttribute("relativeOffset") ? "relativeOffset" : "attachPoint";
+        part[mode] = coordinates(visual, mode);
+      }
+      for (const child of node.children) {
+        if (!["Mount", "UseMounts"].includes(child.tagName)) continue;
+        const template = child.tagName === "UseMounts" ? required(child, "template") : null;
+        const mounts = template ? templates.get(template)?.children : [child];
+        if (!mounts?.length) throw new Error(id + tr(" · 缺失或为空的 MountTemplate ", " · Missing or empty MountTemplate ") + template);
+        for (const mount of mounts) {
+          const path = required(mount, "id");
+          if (mount.tagName !== "Mount" || part.mounts.some(m => m.path === path)) throw new Error(id + tr(" · 无效或重复的 Mount id ", " · Invalid or duplicate Mount id ") + path);
+          part.mounts.push({
+            path, template, xml: xmlText(mount),
+            anchor: mount.hasAttribute("anchor") ? coordinates(mount, "anchor") : null,
+            visualOrder: mount.hasAttribute("order") ? Number(mount.getAttribute("order")) : null,
+            childId: mount.getAttribute("default")
+          });
+        }
+      }
+      return part;
+    }
+
+    function addDefinition(map, node, value) {
+      const id = required(node, "id");
+      if (map.has(id)) throw new Error(tr("重复定义 ", "Duplicate definition ") + id);
+      map.set(id, value);
+    }
+
+    function readConfigs(configs) {
+      const parts = new Map(), weapons = new Map(), templatesByPackage = new Map();
+      const main = configs.find(root => root.hasAttribute("package"))?.getAttribute("package");
+      const packageId = root => (root.getAttribute("package") ?? main ?? "").trim();
+      for (const root of configs) {
+        const id = packageId(root);
+        if (!templatesByPackage.has(id)) templatesByPackage.set(id, new Map());
+        for (const node of root.querySelectorAll("MountTemplate")) addDefinition(templatesByPackage.get(id), node, node);
+      }
+      for (const root of configs) {
+        const templates = templatesByPackage.get(packageId(root));
+        const common = root.querySelector("Defaults");
+        const defaults = {};
+        for (const node of [common, common?.querySelector("Visual")]) {
+          for (const attr of node?.attributes || []) defaults[attr.name] = attr.value;
+        }
+        for (const node of root.children) {
+          if (node.tagName === "Weapon") addDefinition(weapons, node, readPart(node, {}, templates));
+          if (node.tagName === "Part") addDefinition(parts, node, readPart(node, defaults, templates));
+        }
+      }
+      if (!parts.size && !weapons.size) throw new Error(tr("请选择包含 Weapon 或 Part 的配置文件。", "Include a Weapon or Part."));
+      return { parts, weapons };
+    }
+
+    function xmlProject(config, target) {
+      const catalog = config.parts;
+      const parts = [], images = [], missing = new Set();
+      const canvas = target.canvas || { w: 640, h: 260 };
+      if (![canvas.w, canvas.h].every(v => Number.isInteger(v) && v > 0)) {
+        throw new Error(tr("Weapon 的 canvas 宽高必须为正整数。", "Weapon canvas width and height must be positive integers."));
+      }
+      const stack = new Set();
+      function place(definition, parentIndex, path, socket) {
+        if (stack.has(definition)) throw new Error(tr("循环挂载 ", "Mount cycle at ") + definition.id);
+        stack.add(definition);
+        const part = structuredClone(definition);
+        part.parentIndex = parentIndex;
+        part.mountPath = path;
+        if (socket) part.socket = socket;
+        if (part.hasVisual) {
+          const texture = normalizeSlashes(part.texture).replace(/^%ModDir%\//i, "");
+          let index = images.findIndex(image => image.path === texture);
+          if (index < 0) index = images.push({ path: texture, name: texture.split("/").pop() }) - 1;
+          part.imageIndex = index;
+        }
+        const index = parts.push(part) - 1;
+        for (const mount of part.mounts) {
+          if (!mount.childId) continue;
+          const child = catalog.get(mount.childId);
+          if (child) place(child, index, mount.path);
+          else missing.add(mount.childId);
+        }
+        stack.delete(definition);
+      }
+      place(target, null, "", target.socket || { x: canvas.w / 2, y: canvas.h / 2 });
+      parts[0].standalone = !target.weapon;
+      return { parts, images, canvas, missing };
+    }
+
+    let xmlCatalog;
+
+    function loadXmlTarget() {
+      const target = xmlCatalog.targets[el.xmlTarget.selectedIndex];
+      const { parts, images, canvas, missing } = xmlProject(xmlCatalog, target);
+      const name = el.xmlTarget.selectedOptions[0].textContent;
+      Object.assign(state, {
+        canvas, parts, rootSocket: { ...parts[0].socket }, selected: 0, activeImageIndex: 0, anchorIndex: -1,
+        projectHandle: null, projectName: "", saveImageMode: "paths", projectRootUrl: "",
+        projectDirectoryHandle: xmlCatalog.directory, projectRootName: xmlCatalog.directory?.name || ""
+      });
+      state.preview.fitted = false;
+      state.legacyProject = false;
+      el.exportText.value = "";
+      loadImageEntries(images, () => {
+        setProjectStatus(name + " · " + parts.length + tr(" 个节点。", " nodes. ") + imageLoadStatusSuffix() +
+          (missing.size ? tr(" 未找到默认部件 ", " Missing default parts ") + [...missing].join(", ") : ""));
+        if (activeImageEntry()?.image) fitImage();
+        else draw();
+      });
+    }
+
+    async function openConfigs(files, directory = null) {
+      const configs = [];
+      for (const file of files) {
+        try { configs.push(readXml(await file.text(), "GunsmithConfig")); }
+        catch (error) { throw new Error(file.name + " · " + error.message); }
+      }
+      const config = readConfigs(configs);
+      const targets = [...config.weapons.values(), ...config.parts.values()];
+      xmlCatalog = { ...config, targets, directory };
+      el.xmlTarget.replaceChildren(...targets.map(target => new Option(
+        (target.weapon ? "Weapon · " : "Part · ") + target.id)));
+      el.xmlPicker.hidden = false;
+      loadXmlTarget();
+    }
+
+    async function openMod() {
+      if (!window.showDirectoryPicker) throw new Error(tr("此浏览器请用“导入 XML”。", "Use Import XML in this browser."));
+      const directory = await showProjectRootDirectoryPicker();
+      const manifest = await fileFromDirectoryHandle(directory, "filelist.xml");
+      const root = readXml(await manifest.text(), "contentpackage");
+      const files = [];
+      for (const entry of root.querySelectorAll("GunsmithConfig")) {
+        const path = normalizeSlashes(required(entry, "file")).replace(/^%ModDir%\//i, "");
+        files.push(await fileFromDirectoryHandle(directory, path));
+      }
+      await openConfigs(files, directory);
+      await rememberPickerHandle("projectRoot", directory);
+    }
+
+    function vector(point) {
+      return point.x + "," + point.y;
+    }
+
+    function newNode(name, attributes) {
+      const node = readXml("<" + name + "/>", name);
+      for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+      return node;
+    }
+
+    function mountNode(mount, child) {
+      let node;
+      if (mount) {
+        node = readXml(mount.xml, "Mount");
+        if (mount.anchor) {
+          const previous = node.hasAttribute("anchor") && coordinates(node, "anchor");
+          if (!previous || vector(previous) !== vector(mount.anchor)) node.setAttribute("anchor", vector(mount.anchor));
+        }
+        if (child && node.hasAttribute("default")) node.setAttribute("default", child.id);
+      } else {
+        if (!child.provides?.trim()) throw new Error(child.id + " · " + tr("缺少 tags", "Missing tags"));
+        node = newNode("Mount", { id: child.mountPath, accepts: child.provides, default: child.id });
+        node.setAttribute("anchor", vector(child.anchor));
+      }
+      return node;
+    }
+
+    function partNode(part, index) {
+      const weapon = isWeapon(part);
+      const kind = weapon ? "Weapon" : "Part";
+      const node = part.xml ? readXml(part.xml, kind) : newNode(kind, {});
+      const defaults = part.defaults || {};
+      function override(element, key, value, fallback) {
+        if (value === fallback) element.removeAttribute(key);
+        else element.setAttribute(key, value);
+      }
+      node.setAttribute("id", part.id);
+      if (weapon) {
+        node.setAttribute("canvas", [state.canvas.w, state.canvas.h].join(","));
+        node.setAttribute("rootSocket", vector(rootSocket(part)));
+      } else {
+        override(node, "category", part.type || defaults.category || "", defaults.category || "");
+        override(node, "tags", part.provides, defaults.tags);
+      }
+      let visual = node.querySelector("Visual");
+      if (part.hasVisual) {
+        const texture = textureFor(part);
+        if (!texture || /[|;]/.test(texture)) throw new Error(tr("请选择贴图或填写 texture。", "Select an image or enter a texture path."));
+        if (!visual) {
+          visual = newNode("Visual", {});
+          node.prepend(visual);
+        }
+        override(visual, "texture", texture, defaults.texture);
+        const { x, y, w, h } = part.source;
+        visual.setAttribute("source", [x, y, w, h].join(","));
+        visual.removeAttribute(part.relativeOffset ? "attachPoint" : "relativeOffset");
+        visual.setAttribute(part.relativeOffset ? "relativeOffset" : "attachPoint", vector(part.relativeOffset || part.attachPoint));
+        override(visual, "order", part.order, Number(defaults.order ?? 0));
+        override(visual, "scale", part.scale, Number(defaults.scale ?? 1));
+      } else {
+        visual?.remove();
+      }
+      const children = new Map();
+      for (const child of state.parts.filter(p => p.parentIndex === index)) {
+        if (children.has(child.mountPath)) throw new Error(tr("Mount id 重复 ", "Duplicate Mount id ") + child.mountPath);
+        children.set(child.mountPath, child);
+      }
+      for (const element of [...node.children]) {
+        const shared = element.tagName === "UseMounts";
+        if (!shared && element.tagName !== "Mount") continue;
+        const mounts = part.mounts.filter(m => shared ? m.template === required(element, "template") : m.path === required(element, "id"));
+        const updated = mounts.map(m => {
+          const result = mountNode(m, children.get(m.path));
+          children.delete(m.path);
+          return result;
+        });
+        // Keep shared templates until this part needs its own coordinates.
+        if (updated.some((m, i) => xmlText(m) !== mounts[i].xml)) element.replaceWith(...updated);
+      }
+      for (const child of children.values()) node.append(mountNode(null, child));
+      return node;
+    }
+
+    function formatXml(node) {
+      function indent(element, spaces) {
+        if (!element.children.length) return;
+        for (const child of [...element.childNodes]) {
+          if (child.nodeType === Node.TEXT_NODE && !child.textContent.trim()) child.remove();
+          else {
+            child.before("\n" + spaces + "  ");
+            if (child.nodeType === Node.ELEMENT_NODE) indent(child, spaces + "  ");
+          }
+        }
+        element.append("\n" + spaces);
+      }
+      indent(node, "");
+      return xmlText(node);
+    }
+
+    function exportXml() {
+      applyFields();
+      const part = selectedPart();
+      if (!part) return;
+      const validKey = key => key && key !== "__empty" && !/[|;,:/~=]/.test(key);
+      const keys = [part.id];
+      if (part.parentIndex !== null) keys.push(part.mountPath);
+      if (!keys.every(validKey) || (!isWeapon(part) && !part.provides?.split(",").some(t => t.trim()))) {
+        throw new Error(tr("请检查 id、Mount id 和 Part 的 tags。", "Check id, Mount id and Part tags."));
+      }
+      const nodes = [];
+      if (part.parentIndex !== null) nodes.push(mountNode(incomingMount(part), part));
+      nodes.push(partNode(part, state.selected));
+      el.exportText.value = nodes.map(node => formatXml(node)).join("\n\n");
+      setProjectStatus(tr("已生成 XML 片段。请在原配置文件中替换对应节点。", "XML ready. Replace the matching elements in their original files."));
+    }
+
+    function fmt(value) {
+      return Number.isInteger(value) ? String(value) : Number(value).toFixed(3).replace(/\.?0+$/, "");
     }
 
     function luaString(value) {
@@ -1062,7 +1517,7 @@
         "    receiver = {",
         `        part = ${luaString(part.id)},`,
         `        socket = { x = ${fmt(state.rootSocket.x)}, y = ${fmt(state.rootSocket.y)} },`,
-        "        itemPosOrigin = { x = 0, y = 0 } -- 按游戏内预览手动校准",
+        "        itemPosOrigin = { x = 0, y = 0 } -- calibrate in game",
         "    }",
         "}"
       ].join("\n");
@@ -1092,14 +1547,7 @@
     function setMode(mode) {
       state.mode = mode;
       document.querySelectorAll("[data-mode]").forEach(button => button.classList.toggle("active", button.dataset.mode === mode));
-      const labels = {
-        source: "框选 source",
-        attach: "取 attachPoint",
-        root: "取 rootSocket",
-        anchor: "取 mount.anchor",
-        pan: "移动视图"
-      };
-      el.modeLabel.textContent = labels[mode] || mode;
+      el.modeLabel.textContent = document.querySelector("[data-mode].active")?.textContent || mode;
     }
 
     function handleSheetDown(event) {
@@ -1108,7 +1556,7 @@
       if (event.button === 1) {
         event.preventDefault();
         state.drag = { kind: "panSheet", start: point, panX: state.sheet.panX, panY: state.sheet.panY };
-      } else if (state.mode === "source") {
+      } else if (state.mode === "source" && selectedPart()?.hasVisual) {
         const part = selectedPart();
         const handle = sourceResizeHandleAt(point);
         if (part && handle) {
@@ -1118,8 +1566,10 @@
         }
       } else if (state.mode === "attach") {
         const part = selectedPart();
-        if (part) {
-          part.attachPoint = { x: sheet.x - part.source.x, y: sheet.y - part.source.y };
+        if (part?.hasVisual) {
+          const x = sheet.x - part.source.x, y = sheet.y - part.source.y;
+          if (part.relativeOffset) part.relativeOffset = { x: -x * part.scale, y: -y * part.scale };
+          else part.attachPoint = { x, y };
           draw();
         }
       } else if (state.mode === "pan") {
@@ -1130,7 +1580,7 @@
     function handleSheetMove(event) {
       const point = canvasPoint(event, el.sheetCanvas);
       const sheet = screenToSheet(point);
-      el.sheetHud.textContent = `sheet: ${sheet.x}, ${sheet.y}`;
+      el.sheetHud.textContent = `${tr("原图", "Sheet")} · ${sheet.x}, ${sheet.y}`;
       if (!state.drag) {
         el.sheetCanvas.style.cursor = state.mode === "source" ? cursorForHandle(sourceResizeHandleAt(point)) : "";
         return;
@@ -1181,21 +1631,17 @@
         event.preventDefault();
         state.drag = { kind: "panPreview", start: point, panX: state.preview.panX, panY: state.preview.panY };
       } else if (state.mode === "root") {
-        state.rootSocket = world;
+        Object.assign(rootSocket(), world);
         draw();
       } else if (state.mode === "anchor") {
-        const part = selectedPart();
-        if (part && part.parentIndex !== null) {
-          const layouts = computeLayouts();
-          const parent = state.parts[part.parentIndex];
-          const parentLayout = layouts[part.parentIndex];
-          if (parent && parentLayout) {
-            part.anchor = {
-              x: Math.round((world.x - parentLayout.x) / parent.scale - parent.attachPoint.x),
-              y: Math.round((world.y - parentLayout.y) / parent.scale - parent.attachPoint.y)
-            };
-            draw();
-          }
+        const target = anchorTarget();
+        const parent = computeLayouts()[target?.owner];
+        if (parent) {
+          target.mount.anchor = {
+            x: (world.x - parent.origin.x) / parent.scale,
+            y: (world.y - parent.origin.y) / parent.scale
+          };
+          draw();
         }
       } else if (state.mode === "pan") {
         state.drag = { kind: "panPreview", start: point, panX: state.preview.panX, panY: state.preview.panY };
@@ -1205,7 +1651,7 @@
     function handlePreviewMove(event) {
       const point = canvasPoint(event, el.previewCanvas);
       const world = screenToPreview(point);
-      el.previewHud.textContent = `preview: ${world.x}, ${world.y}`;
+      el.previewHud.textContent = `${tr("预览", "Preview")} · ${world.x}, ${world.y}`;
       if (state.drag && state.drag.kind === "panPreview") {
         state.preview.panX = state.drag.panX + point.x - state.drag.start.x;
         state.preview.panY = state.drag.panY + point.y - state.drag.start.y;
@@ -1433,9 +1879,9 @@
 
     async function ensureProjectDirectoryHandle(forcePicker = false) {
       if (!forcePicker && state.projectDirectoryHandle && await directoryHasFilelist(state.projectDirectoryHandle)) return state.projectDirectoryHandle;
-      if (!window.showDirectoryPicker) throw new Error("当前浏览器不支持选择目录，无法按相对路径读取图片。");
+      if (!window.showDirectoryPicker) throw new Error(tr("当前浏览器不支持选择目录，无法按相对路径读取图片。", "This browser cannot read images from a folder. Import images manually."));
       const handle = await showProjectRootDirectoryPicker();
-      if (!await directoryHasFilelist(handle)) throw new Error("所选目录没有 filelist.xml，请选择 Mod 项目根目录。");
+      if (!await directoryHasFilelist(handle)) throw new Error(tr("所选目录没有 filelist.xml，请选择 Mod 项目根目录。", "Select a mod folder containing filelist.xml."));
       state.projectDirectoryHandle = handle;
       state.projectRootName = handle.name || state.projectRootName;
       state.projectRootUrl = "";
@@ -1446,14 +1892,14 @@
     function imageLoadStatusSuffix() {
       if (!state.images.length) return "";
       const loaded = state.images.filter(entry => entry.image).length;
-      if (loaded === state.images.length) return `已加载 ${loaded} 张图片。`;
+      if (loaded === state.images.length) return tr(`已加载 ${loaded} 张图片。`, `Loaded ${loaded} images.`);
       if (loaded === 0 && state.images.some(entry => entry.path)) {
-        return "图片尚未加载；请选择包含 filelist.xml 的项目根目录。";
+        return tr("图片尚未加载；请选择包含 filelist.xml 的项目根目录。", "Select the project folder containing filelist.xml to load textures.");
       }
-      return `已加载 ${loaded}/${state.images.length} 张图片。`;
+      return tr(`已加载 ${loaded}/${state.images.length} 张图片。`, `Loaded ${loaded}/${state.images.length} images.`);
     }
 
-    function reloadProjectPathImages(statusPrefix = "已重新加载图片。") {
+    function reloadProjectPathImages(statusPrefix = tr("已重新加载图片。", "Images reloaded. ")) {
       const entries = state.images.map(entry => ({
         name: entry.name || "",
         path: entry.path || "",
@@ -1462,14 +1908,15 @@
       loadImageEntries(entries, () => {
         refreshImageSelects();
         setProjectStatus(`${statusPrefix}${imageLoadStatusSuffix()}`);
-        if (state.images.some(entry => entry.image)) fitImage();
+        if (activeImageEntry()?.image) fitImage();
         else draw();
       });
     }
 
     async function selectProjectRootDirectory() {
       const handle = await ensureProjectDirectoryHandle(true);
-      reloadProjectPathImages(`已设置项目根目录 ${handle.name || "当前 Mod"}。`);
+      if (xmlCatalog) xmlCatalog.directory = handle;
+      reloadProjectPathImages(tr(`已设置项目根目录 ${handle.name || "当前 Mod"}。`, `Project folder set to ${handle.name || "current mod"}. `));
     }
 
     function setProjectStatus(message) {
@@ -1481,7 +1928,7 @@
         const request = indexedDB.open("GunsmithAnchorEditor", 1);
         request.onupgradeneeded = () => request.result.createObjectStore("handles");
         request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error || new Error("无法打开浏览器本地存储"));
+        request.onerror = () => reject(request.error || new Error(tr("无法打开浏览器本地存储", "Could not open browser storage")));
       });
     }
 
@@ -1493,7 +1940,7 @@
         tx.objectStore("handles").put(handle, key);
         await new Promise((resolve, reject) => {
           tx.oncomplete = resolve;
-          tx.onerror = () => reject(tx.error || new Error("无法保存文件选择位置"));
+          tx.onerror = () => reject(tx.error || new Error(tr("无法保存文件选择位置", "Could not save the file picker location")));
         });
         db.close();
       } catch {
@@ -1509,7 +1956,7 @@
         const request = tx.objectStore("handles").get(key);
         const handle = await new Promise((resolve, reject) => {
           request.onsuccess = () => resolve(request.result || null);
-          request.onerror = () => reject(request.error || new Error("无法读取文件选择位置"));
+          request.onerror = () => reject(request.error || new Error(tr("无法读取文件选择位置", "Could not read the file picker location")));
         });
         db.close();
         return handle;
@@ -1559,14 +2006,14 @@
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(reader.error || new Error("读取图片数据失败"));
+        reader.onerror = () => reject(reader.error || new Error(tr("读取图片数据失败", "Could not read image data")));
         reader.readAsDataURL(blob);
       });
     }
 
     async function fileFromDirectoryHandle(rootHandle, relativePath) {
       const parts = normalizePath(relativePath).split("/").filter(Boolean);
-      if (!parts.length) return null;
+      if (!parts.length || parts.includes("..")) throw new Error(tr("无效的项目路径 ", "Invalid project path ") + relativePath);
       let handle = rootHandle;
       for (let i = 0; i < parts.length - 1; i += 1) {
         handle = await handle.getDirectoryHandle(parts[i]);
@@ -1577,62 +2024,49 @@
 
     async function dataUrlFromProjectDirectory(entry) {
       if (!entry.path || !window.showDirectoryPicker) return "";
-      if (!state.projectDirectoryHandle) setProjectStatus(`请选择包含 filelist.xml 的项目根目录，用于读取 ${entry.path}。`);
+      if (!state.projectDirectoryHandle) setProjectStatus(tr(`请选择包含 filelist.xml 的项目根目录，用于读取 ${entry.path}。`, `Select a folder containing filelist.xml to read ${entry.path}.`));
       try {
         return await blobToDataUrl(await fileFromDirectoryHandle(await ensureProjectDirectoryHandle(), entry.path));
       } catch (error) {
         state.projectDirectoryHandle = null;
-        throw new Error(`无法从所选项目目录读取 ${entry.path}：${error.message}`);
+        throw new Error(tr(`无法从所选项目目录读取 ${entry.path}：${error.message}`, `Could not load ${entry.path} from the project folder. ${error.message}`));
       }
     }
 
-    function loadImages(files) {
+    async function loadImages(files) {
       const list = Array.from(files || []).filter(file => file.type.startsWith("image/") || /\.(png|jpe?g|gif|webp|bmp)$/i.test(file.name));
       if (!list.length) return;
-      const baseIndex = state.images.length;
-      state.images.length = baseIndex + list.length;
-      let remaining = list.length;
-      list.forEach((file, index) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-          const img = new Image();
-          img.onload = () => {
-            const path = projectRelativePathFromFile(file);
-            state.images[baseIndex + index] = {
-              name: file.name,
-              path,
-              dataUrl: reader.result,
-              image: img
-            };
-            remaining -= 1;
-            if (remaining === 0) {
-              state.images = state.images.filter(Boolean);
-              state.activeImageIndex = Math.min(baseIndex + list.length - 1, state.images.length - 1);
-              const part = selectedPart();
-              if (part) part.imageIndex = state.activeImageIndex;
-              refreshImageSelects();
-              const imported = state.images.slice(baseIndex);
-              const matched = imported.filter(entry => entry.path).length;
-              setProjectStatus(matched > 0
-                ? `已导入 ${imported.length} 张图片，其中 ${matched} 张匹配项目相对路径。`
-                : "已导入图片；未匹配到项目相对路径。");
-              fitImage();
-            }
-          };
-          img.onerror = () => {
-            state.images[baseIndex + index] = null;
-            remaining -= 1;
-            if (remaining === 0) {
-              state.images = state.images.filter(Boolean);
-              state.activeImageIndex = Math.min(baseIndex + list.length - 1, Math.max(state.images.length - 1, 0));
-              refreshImageSelects();
-              draw();
-            }
-          };
-          img.src = reader.result;
-        };
-        reader.readAsDataURL(file);
-      });
+      const images = state.images;
+      const part = selectedPart();
+      const imported = await Promise.all(list.map(async file => {
+        const dataUrl = await blobToDataUrl(file);
+        const image = new Image();
+        image.src = dataUrl;
+        await image.decode();
+        return { name: file.name, path: projectRelativePathFromFile(file), dataUrl, image };
+      }));
+      if (state.images !== images) return;
+      let added = false;
+      for (const entry of imported) {
+        const candidates = images.filter(im => !im.image && (entry.path ? im.path === entry.path : im.name === entry.name));
+        if (candidates.length === 1) {
+          const missing = candidates[0];
+          Object.assign(missing, { dataUrl: entry.dataUrl, image: entry.image });
+        } else {
+          images.push(entry);
+          added = true;
+        }
+      }
+      if (added && selectedPart() === part) {
+        state.activeImageIndex = images.length - 1;
+        if (part) {
+          part.imageIndex = state.activeImageIndex;
+          part.texture = "";
+        }
+      }
+      setProjectStatus(imageLoadStatusSuffix());
+      if (activeImageEntry()?.image) fitImage();
+      else draw();
     }
 
     function revokeImageObjectUrl(entry) {
@@ -1651,7 +2085,10 @@
       state.activeImageIndex = nextIndex;
       state.parts.forEach(part => {
         if (!Number.isInteger(part.imageIndex)) part.imageIndex = nextIndex;
-        else if (part.imageIndex === deletedIndex) part.imageIndex = nextIndex;
+        else if (part.imageIndex === deletedIndex) {
+          part.imageIndex = nextIndex;
+          part.texture = "";
+        }
         else if (part.imageIndex > deletedIndex) part.imageIndex -= 1;
         if (!state.images.length) part.imageIndex = 0;
         else if (part.imageIndex < 0 || part.imageIndex >= state.images.length) part.imageIndex = nextIndex;
@@ -1659,10 +2096,10 @@
 
       el.imageFile.value = "";
       refreshImageSelects();
-      updateFields();
+      syncFields();
       setProjectStatus(state.images.length
-        ? `已删除图片 ${label}；引用该图片的部件已切换到当前图片。`
-        : `已删除图片 ${label}；当前工程没有导入图片。`);
+        ? tr(`已删除图片 ${label}；引用该图片的部件已切换到当前图片。`, `Removed ${label}. Linked parts now use the current image.`)
+        : tr(`已删除图片 ${label}；当前工程没有导入图片。`, `Removed ${label}. No images left.`));
       if (state.images.length) fitImage();
       else draw();
     }
@@ -1680,7 +2117,8 @@
         onDone?.();
         return;
       }
-      state.images = new Array(entries.length);
+      const loading = entries.map(entry => ({ ...entry, image: null }));
+      state.images = loading;
       let remaining = entries.length;
       entries.forEach((entry, index) => {
         const sourceEntry = entry || {};
@@ -1702,6 +2140,10 @@
         const finish = (image) => {
           if (completed) return;
           completed = true;
+          if (state.images !== loading) {
+            if (objectUrl) URL.revokeObjectURL(objectUrl);
+            return;
+          }
           state.images[index] = {
             ...imageEntry,
             image,
@@ -1793,7 +2235,7 @@
         if (imageMode === "embedded") {
           const dataUrl = await imageDataUrlForExport(entry);
           if (!dataUrl) {
-            throw new Error(`无法把图片 ${entry.path || entry.name || "未命名图片"} 写入 JSON。浏览器允许显示本地图片，但阻止脚本反读图片数据；请使用支持目录读取的浏览器，或重新通过“精灵图”选择该图片。`);
+            throw new Error(tr("无法嵌入贴图，请选择项目根目录或重新导入图片。", "Cannot embed image. Select the project folder or reimport the sprite. ") + (entry.path || entry.name));
           }
           const inferredPath = inferProjectPathFromImageEntry(entry);
           if (inferredPath) {
@@ -1824,7 +2266,8 @@
     async function projectData(imageMode) {
       applyFields();
       return {
-        version: 2,
+        version: 3,
+        legacyProject: state.legacyProject,
         imageMode,
         images: await projectImageData(imageMode),
         activeImageIndex: state.activeImageIndex,
@@ -1841,11 +2284,11 @@
     }
 
     function exportStatusSuffix(imageMode) {
-      if (imageMode === "embedded") return "图片数据已写入 JSON。";
+      if (imageMode === "embedded") return tr("图片数据已写入 JSON。", "Images embedded in JSON.");
       const missing = state.images.filter(entry => !entry.path).length;
       return missing > 0
-        ? `${missing} 张图片没有项目相对路径，已按要求不写入图片数据。`
-        : "仅保存项目相对路径，未写入图片数据。";
+        ? tr(`${missing} 张图片没有项目相对路径，已按要求不写入图片数据。`, `${missing} images have no project path. Image data was omitted.`)
+        : tr("仅保存项目相对路径，未写入图片数据。", "Saved paths only, without image data.");
     }
 
     async function writeProjectToHandle(handle, imageMode, data = null) {
@@ -1866,11 +2309,11 @@
       state.projectName = handle.name || state.projectName;
       state.saveImageMode = imageMode;
       await rememberPickerHandle("projectJson", handle);
-      setProjectStatus(`已保存到 ${state.projectName || "当前工程 JSON"}。${exportStatusSuffix(imageMode)}`);
+      setProjectStatus(tr(`已保存到 ${state.projectName || "当前工程 JSON"}。${exportStatusSuffix(imageMode)}`, `Saved ${state.projectName || "project JSON"}. ${exportStatusSuffix(imageMode)}`));
     }
 
     async function exportProject(imageMode) {
-      setProjectStatus("正在生成工程 JSON...");
+      setProjectStatus(tr("正在生成工程 JSON...", "Preparing project JSON…"));
       const data = await projectJson(imageMode);
       if (window.showSaveFilePicker) {
         const handle = await showJsonSavePicker(state.projectName || "gunsmith-anchor-project.json");
@@ -1878,7 +2321,7 @@
         return;
       }
       await downloadProjectJson(imageMode, data);
-      setProjectStatus(`浏览器不支持直接写文件，已用下载方式导出。${exportStatusSuffix(imageMode)}`);
+      setProjectStatus(tr(`浏览器不支持直接写文件，已用下载方式导出。${exportStatusSuffix(imageMode)}`, `Downloaded the project. ${exportStatusSuffix(imageMode)}`));
     }
 
     async function downloadProjectJson(imageMode, data = null) {
@@ -1914,6 +2357,7 @@
       if (!file) return;
       try {
         const data = JSON.parse(await file.text());
+        const point = p => Number.isFinite(p?.x) && Number.isFinite(p?.y);
         if (!data || !Array.isArray(data.parts) ||
             !Number.isFinite(data.canvas?.w) || data.canvas.w <= 0 ||
             !Number.isFinite(data.canvas?.h) || data.canvas.h <= 0 ||
@@ -1924,14 +2368,25 @@
               !Number.isFinite(part.source?.w) || !Number.isFinite(part.source?.h) ||
               !Number.isFinite(part.attachPoint?.x) || !Number.isFinite(part.attachPoint?.y) ||
               !Number.isFinite(part.anchor?.x) || !Number.isFinite(part.anchor?.y) ||
-              !Number.isFinite(part.scale) || !Number.isFinite(part.order))) {
-          throw new Error("工程 JSON 缺少有效的画布、部件或坐标数据。");
+              !Number.isFinite(part.scale) || part.scale <= 0 || !Number.isInteger(part.order) ||
+              (part.socket != null && !point(part.socket)) ||
+              (part.relativeOffset != null && !point(part.relativeOffset)) ||
+              (part.texture != null && typeof part.texture !== "string") ||
+              (part.provides != null && typeof part.provides !== "string") ||
+              (part.mounts != null && (!Array.isArray(part.mounts) || part.mounts.some(m =>
+                !m || typeof m.path !== "string" || typeof m.xml !== "string" || (m.anchor != null && !point(m.anchor))))))) {
+          throw new Error(tr("工程 JSON 缺少有效的画布、部件或坐标数据。", "Invalid canvas, parts or coordinates in project JSON."));
+        }
+        for (const part of data.parts) {
+          if (part.xml != null) readXml(part.xml, part.weapon ? "Weapon" : "Part");
+          for (const mount of part.mounts || []) readXml(mount.xml, "Mount");
         }
         const images = migrateProjectImages(data);
         if (images.some(entry => !entry || [entry.name, entry.path, entry.dataUrl].some(value => value != null && typeof value !== "string"))) {
-          throw new Error("工程 JSON 的图片数据无效。");
+          throw new Error(tr("工程 JSON 的图片数据无效。", "Invalid image data in project JSON."));
         }
         const detectedRoot = await applyProjectRootFromJsonFile(file);
+        state.legacyProject = (data.version ?? 1) < 3 || data.legacyProject === true;
         state.projectHandle = options.handle || null;
         state.projectName = file.name || state.projectName;
         state.background = data.background || state.background;
@@ -1941,63 +2396,70 @@
         state.rootSocket = data.rootSocket;
         state.parts = data.parts;
         state.selected = Math.min(data.selected || 0, state.parts.length - 1);
+        state.anchorIndex = -1;
+        el.exportText.value = "";
         state.saveImageMode = data.imageMode || (images.some(entry => entry.dataUrl) ? "embedded" : "paths");
         loadImageEntries(images, () => {
           state.activeImageIndex = Math.min(data.activeImageIndex || 0, Math.max(state.images.length - 1, 0));
           state.parts.forEach(normalizePart);
           refreshImageSelects();
-          const rootStatus = detectedRoot ? `项目根目录：${detectedRoot.name || "已识别"}。` : "";
-          setProjectStatus(`已打开 ${state.projectName || "工程 JSON"}。${rootStatus}${imageLoadStatusSuffix()}`);
-          if (state.images.some(entry => entry.image)) fitImage();
+          const rootStatus = detectedRoot ? tr(`项目根目录：${detectedRoot.name || "已识别"}。`, `Project folder ${detectedRoot.name || "detected"}. `) : "";
+          setProjectStatus(tr(`已打开 ${state.projectName || "工程 JSON"}。${rootStatus}${imageLoadStatusSuffix()}`, `Opened ${state.projectName || "project JSON"}. ${rootStatus}${imageLoadStatusSuffix()}`));
+          if (activeImageEntry()?.image) fitImage();
           else draw();
         });
         if (options.handle) await rememberPickerHandle("projectJson", options.handle);
       } catch (error) {
-        setProjectStatus(`打开失败：${error.message}`);
+        setProjectStatus(tr(`打开失败：${error.message}`, `Open failed. ${error.message}`));
       }
     }
 
     function loadM4Example() {
+      state.anchorIndex = -1;
+      state.projectHandle = null;
+      state.legacyProject = false;
+      state.projectName = "";
+      el.exportText.value = "";
       state.canvas = { w: 640, h: 260 };
       state.preview.fitted = false;
       state.rootSocket = { x: 209, y: 160 };
       state.parts = [
-        Object.assign(createPart("M4_receiver_std", "M4 标准机匣", "receiver", null, "receiver", 30), {
+        Object.assign(createPart("my_carbine", "", "", null, "", 30), {
           source: { x: 254, y: 370, w: 135, h: 96 },
           attachPoint: { x: 71, y: 47 }
         }),
-        Object.assign(createPart("AR_barrel_std", "M4标准枪管", "barrel", 0, "barrel", 20), {
+        Object.assign(createPart("my_barrel", "", "barrel", 0, "barrel", 20), {
           source: { x: 147, y: 688, w: 214, h: 56 },
           attachPoint: { x: 2, y: 40 },
           anchor: { x: 62, y: -3 }
         }),
-        Object.assign(createPart("AR_handguard_std", "M4 标准护木", "handguard", 0, "handguard", 40), {
+        Object.assign(createPart("my_handguard", "", "handguard", 0, "handguard", 40), {
           source: { x: 255, y: 502, w: 112, h: 43 },
           attachPoint: { x: 1, y: 21 },
           anchor: { x: 62, y: -3 }
         }),
-        Object.assign(createPart("AR_grip_std", "M4标准握把", "pistol_grip", 0, "pistol_grip", 50), {
+        Object.assign(createPart("my_grip", "", "pistol_grip", 0, "pistol_grip", 50), {
           source: { x: 256, y: 585, w: 57, h: 63 },
           attachPoint: { x: 54, y: 2 },
           anchor: { x: -26, y: 27 }
         }),
-        Object.assign(createPart("AR_stock_std", "M4标准枪托", "stock", 0, "stock", 10), {
+        Object.assign(createPart("my_stock", "", "stock", 0, "stock", 10), {
           source: { x: 256, y: 271, w: 113, h: 84 },
           attachPoint: { x: 111, y: 15 },
           anchor: { x: -68, y: 0 }
         })
       ];
+      if (!state.images.length) {
+        for (const part of state.parts) part.texture = "%ModDir%/Sprites/parts.png";
+      }
       state.selected = 0;
       draw();
     }
 
     function number(value, fallback) {
+      if (value === "") return fallback;
       const parsed = Number(value);
       return Number.isFinite(parsed) ? parsed : fallback;
-    }
-
-    function fmt(value) {
-      return Number.isInteger(value) ? String(value) : Number(value).toFixed(3).replace(/\.?0+$/, "");
     }
 
     function escapeHtml(value) {
@@ -2024,15 +2486,18 @@
       const dy = direction[1] * step;
       const part = selectedPart();
       if (state.mode === "root") {
-        state.rootSocket.x += dx;
-        state.rootSocket.y += dy;
-      } else if (state.mode === "anchor" && part) {
-        part.anchor.x += dx;
-        part.anchor.y += dy;
-      } else if (state.mode === "attach" && part) {
-        part.attachPoint.x += dx;
-        part.attachPoint.y += dy;
-      } else if (state.mode === "source" && part) {
+        rootSocket().x += dx;
+        rootSocket().y += dy;
+      } else if (state.mode === "anchor" && anchorTarget()) {
+        const mount = anchorTarget().mount;
+        mount.anchor ??= { x: 0, y: 0 };
+        mount.anchor.x += dx;
+        mount.anchor.y += dy;
+      } else if (state.mode === "attach" && part?.hasVisual) {
+        const point = part.relativeOffset || part.attachPoint;
+        point.x += dx;
+        point.y += dy;
+      } else if (state.mode === "source" && part?.hasVisual) {
         part.source.x += dx;
         part.source.y += dy;
       } else {
@@ -2059,10 +2524,11 @@
       }
       selectPart(index);
     });
-    el.imageFile.onchange = event => {
-      loadImages(event.target.files);
-      event.target.value = "";
-    };
+    el.imageFile.onchange = action(async () => {
+      const files = Array.from(el.imageFile.files);
+      el.imageFile.value = "";
+      await loadImages(files);
+    });
     el.imageSelect.onchange = () => {
       if (!state.images.length) return;
       state.activeImageIndex = Number(el.imageSelect.value);
@@ -2073,15 +2539,40 @@
       const part = selectedPart();
       if (!part || !state.images.length) return;
       part.imageIndex = Number(el.partImageIndex.value);
+      part.texture = "";
       state.activeImageIndex = part.imageIndex;
-      fitImage();
+      if (activeImageEntry()?.image) fitImage();
+      else draw();
     };
-    el.saveProject.onclick = () => saveProject().catch(error => setProjectStatus(`保存失败：${error.message}`));
-    el.exportProjectPaths.onclick = () => exportProject("paths").catch(error => setProjectStatus(`导出失败：${error.message}`));
-    el.exportProjectEmbedded.onclick = () => exportProject("embedded").catch(error => setProjectStatus(`导出失败：${error.message}`));
-    el.loadProjectButton.onclick = () => openProject().catch(error => setProjectStatus(`打开失败：${error.message}`));
-    el.selectProjectRoot.onclick = () => selectProjectRootDirectory().catch(error => setProjectStatus(`项目根目录无效：${error.message}`));
-    el.loadProject.onchange = event => loadProject(event.target.files[0]);
+    function action(callback) {
+      return async () => {
+        try { await callback(); }
+        catch (error) {
+          if (error.name !== "AbortError") setProjectStatus(tr("操作失败 ", "Failed. ") + error.message);
+        }
+      };
+    }
+
+    el.language.onchange = () => setLanguage(el.language.value);
+    el.importImages.onclick = () => el.imageFile.click();
+    el.openXml.onclick = () => el.xmlFiles.click();
+    el.xmlFiles.onchange = action(async () => {
+      const files = Array.from(el.xmlFiles.files);
+      el.xmlFiles.value = "";
+      if (files.length) await openConfigs(files, state.projectDirectoryHandle);
+    });
+    el.readMod.onclick = action(openMod);
+    el.loadTarget.onclick = action(loadXmlTarget);
+    el.saveProject.onclick = action(saveProject);
+    el.exportProjectPaths.onclick = action(() => exportProject("paths"));
+    el.exportProjectEmbedded.onclick = action(() => exportProject("embedded"));
+    el.loadProjectButton.onclick = action(openProject);
+    el.selectProjectRoot.onclick = action(selectProjectRootDirectory);
+    el.loadProject.onchange = event => {
+      const file = event.target.files[0];
+      event.target.value = "";
+      loadProject(file);
+    };
     el.fitImage.onclick = fitImage;
     el.zoom.oninput = () => { state.sheet.zoom = Number(el.zoom.value); draw(); };
     el.showGrid.onchange = draw;
@@ -2090,18 +2581,24 @@
       draw();
     };
     el.addPart.onclick = () => {
-      const part = createPart("new_part", "新部件", "part_type", state.selected, "mount_path", 30);
+      const part = createPart("new_part", "", "", selectedPart() ? state.selected : null, "mount_id", 30);
+      part.provides = "part_tag";
       part.imageIndex = state.activeImageIndex;
       state.parts.push(part);
-      state.selected = state.parts.length - 1;
-      draw();
+      selectPart(state.parts.length - 1);
     };
     el.duplicatePart.onclick = () => {
       const part = selectedPart();
       if (!part) return;
-      state.parts.push(JSON.parse(JSON.stringify({ ...part, id: part.id + "_copy", name: part.name + " Copy" })));
-      state.selected = state.parts.length - 1;
-      draw();
+      const copy = structuredClone(part);
+      copy.id += "_copy";
+      if (copy.name) copy.name += tr(" 副本", " Copy");
+      if (copy.parentIndex !== null) {
+        copy.anchor = { ...(incomingMount(part)?.anchor || part.anchor) };
+        copy.mountPath += "_copy";
+      }
+      state.parts.push(copy);
+      selectPart(state.parts.length - 1);
     };
     el.deletePart.onclick = () => {
       if (state.parts.length <= 1) return;
@@ -2110,12 +2607,39 @@
         if (part.parentIndex === state.selected) part.parentIndex = null;
         if (part.parentIndex !== null && part.parentIndex > state.selected) part.parentIndex -= 1;
       });
-      state.selected = Math.max(0, state.selected - 1);
-      draw();
+      selectPart(Math.max(0, state.selected - 1));
     };
     el.loadM4Example.onclick = loadM4Example;
     el.applyFields.onclick = applyFields;
     el.exportLua.onclick = exportLua;
+    el.exportXml.onclick = action(() => {
+      el.exportText.value = "";
+      exportXml();
+      el.exportText.scrollIntoView({ block: "nearest" });
+    });
+    el.copyXml.onclick = action(async () => {
+      el.exportText.value = "";
+      exportXml();
+      el.exportText.select();
+      await navigator.clipboard.writeText(el.exportText.value);
+      setProjectStatus(tr("XML 已复制。", "XML copied."));
+    });
+    el.anchorTarget.onchange = () => {
+      state.anchorIndex = Number(el.anchorTarget.value);
+      setMode("anchor");
+      draw();
+    };
+    el.position.onchange = () => {
+      const part = selectedPart();
+      if (!part) return;
+      if (el.position.value === "relativeOffset") {
+        part.relativeOffset = { x: -part.attachPoint.x * part.scale, y: -part.attachPoint.y * part.scale };
+      } else {
+        part.attachPoint = sheetPointFor(part);
+        delete part.relativeOffset;
+      }
+      draw();
+    };
 
     el.sheetCanvas.addEventListener("mousedown", handleSheetDown);
     el.sheetCanvas.addEventListener("auxclick", event => {
@@ -2146,7 +2670,12 @@
     });
     window.addEventListener("keydown", nudgeByKeyboard);
 
-    ["canvasW", "canvasH", "rootX", "rootY"].forEach(id => el[id].addEventListener("change", applyFields));
+    for (const field of document.querySelectorAll(".right input, #canvasW, #canvasH, #rootX, #rootY, #parentIndex")) {
+      field.addEventListener("change", applyFields);
+    }
+    let language = "zh-CN";
+    try { language = localStorage.getItem("gunsmith.anchor.language") || language; } catch {}
+    setLanguage(language);
     resizeCanvases();
   </script>
 </body>

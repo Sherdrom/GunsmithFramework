@@ -28,8 +28,8 @@ Hook = {
     end
 }
 Timer = { Wait = function(callback) timers[#timers + 1] = callback end }
-dofile("Lua/Scripts/Gunsmith/QuickMod.lua")
-dofile("Lua/Scripts/Gunsmith/Hooks.lua")
+dofile(".UnitTests/Legacy/QuickMod.lua")
+dofile(".UnitTests/Legacy/Hooks.lua")
 GunsmithFramework.Hooks.Register()
 local function remove(item)
     patches.RemoveItem(weapon.OwnInventory, { item = item })

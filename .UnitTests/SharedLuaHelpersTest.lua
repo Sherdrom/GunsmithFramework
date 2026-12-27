@@ -1,8 +1,8 @@
 GunsmithFramework = { Config = { parts = {} } }
 
-dofile("Lua/Scripts/Gunsmith/Core.lua")
-dofile("Lua/Scripts/Gunsmith/Stats.lua")
-dofile("Lua/Scripts/Gunsmith/UiSpec.lua")
+dofile(".UnitTests/Legacy/Core.lua")
+dofile(".UnitTests/Legacy/Stats.lua")
+dofile(".UnitTests/Legacy/UiSpec.lua")
 
 local Core = GunsmithFramework.Core
 local Stats = GunsmithFramework.Stats

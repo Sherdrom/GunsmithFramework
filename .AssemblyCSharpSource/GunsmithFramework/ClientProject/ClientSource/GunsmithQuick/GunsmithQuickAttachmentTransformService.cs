@@ -75,7 +75,7 @@ namespace GunsmithFramework
             }
 
             // Reflection callers can retain an unloaded generation whose local caches are unavailable.
-            if (!GunsmithLuaHooks.HasRegisteredHooks)
+            if (!GunsmithApi.IsReady)
             {
                 return TryGetReloadedTransform(weaponItem, attachmentItem, requestedSlotIndex: -1, out transform);
             }
@@ -92,7 +92,7 @@ namespace GunsmithFramework
                 return false;
             }
 
-            if (!GunsmithLuaHooks.HasRegisteredHooks)
+            if (!GunsmithApi.IsReady)
             {
                 return TryGetReloadedTransform(weaponItem, attachmentItem, quickSlotIndex, out transform);
             }
@@ -150,7 +150,7 @@ namespace GunsmithFramework
                 Vector2.Zero,
                 0.0f
             };
-            if (GunsmithLuaHooks.Call(ReloadBridgeHookName, payload) is not true ||
+            if (GunsmithApi.CallReloadBridge(ReloadBridgeHookName, payload) is not true ||
                 payload[3] is not int quickSlotIndex ||
                 payload[4] is not Vector2 worldPosition ||
                 payload[5] is not Vector2 drawPosition ||

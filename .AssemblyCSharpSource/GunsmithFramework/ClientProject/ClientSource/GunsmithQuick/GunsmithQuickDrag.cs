@@ -592,6 +592,6 @@ namespace GunsmithFramework
         }
 
         private static void Sync(Item weaponItem)
-            => GunsmithApi.CallLuaHook("GunsmithFrameworkSyncQuickContainer", weaponItem);
+            => GunsmithRuntime.Sync(weaponItem);
     }
 }

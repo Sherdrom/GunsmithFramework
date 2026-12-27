@@ -53,7 +53,7 @@ namespace GunsmithFramework
             }
             catch (Exception ex)
             {
-                LuaCsSetup.PrintCsMessage($"[GunsmithFramework] Failed to load part icon texture '{part.VisualTexturePath}': {ex.Message}");
+                DebugConsole.AddWarning($"[GunsmithFramework] Failed to load part icon texture '{part.VisualTexturePath}': {ex.Message}");
                 texture = null;
                 sourceRect = Rectangle.Empty;
                 return false;
@@ -364,5 +364,4 @@ namespace GunsmithFramework
         }
     }
 }
-
 

@@ -1,939 +1,593 @@
 # GunsmithFramework
 
-**GunsmithFramework** 是一个面向 **Barotrauma** 的模块化改枪框架：
+GunsmithFramework 为 Barotrauma 武器提供模块化改装、快拆、贴图合成、属性汇总、工作台制造与 NPC 预设功能。框架通过游戏官方 C# 插件加载，**制作新的武器扩展包只需编写 XML 与准备贴图，无需 LuaCs，也无需编译自己的 C# 插件**。
 
-- **Lua** 负责声明式配置：枪械平台、武器、部件、挂点、Quick Slot 与 NPC 预设。
-- **C#** 负责运行时能力：游戏内改装 UI、整枪贴图合成、存档持久化、Quick Slot 容器桥接与属性生效。
-
-> [!NOTE]
-> 本文档面向**第三方模组作者**，目标是帮你从零制作独立的改枪扩展包，无需修改 GunsmithFramework 本体。
-
----
+> 维护旧版 Lua 扩展包请查看 [Lua 接入说明](Docs/LegacyLua.md)。本页为当前 XML 配置的完整通用指南。
 
 ## 目录
 
-- [核心概念速览](#核心概念速览)
-- [1. 环境准备与快速开始](#1-环境准备与快速开始)
-- [2. 核心配置参考](#2-核心配置参考)
-  - [2.1 包级配置（RegisterPackage）](#21-包级配置registerpackage)
-  - [2.2 Platform（枪械平台）](#22-platform枪械平台)
-  - [2.3 Weapon（武器）](#23-weapon武器)
-  - [2.4 Part（部件）与 Mount（挂点）](#24-part部件与-mount挂点)
-  - [2.5 配件互斥（excludes 与 exclusiveGroups）](#25-配件互斥excludes-与-exclusivegroups)
-  - [2.6 贴图坐标、兼容性与存档限制](#26-贴图坐标兼容性与存档限制)
-- [3. XML 接入与游戏内系统](#3-xml-接入与游戏内系统)
-  - [3.1 武器与部件 XML（GunsmithData）](#31-武器与部件-xmlgunsmithdata)
-  - [3.2 Quick Slot 完整指南](#32-quick-slot-完整指南)
-  - [3.3 枪口出口偏移与粒子跟随](#33-枪口出口偏移与粒子跟随)
-  - [3.4 工作台专用改装与 Fabricator 配方过滤](#34-工作台专用改装与-fabricator-配方过滤)
-  - [3.5 NPC 预设（NPC Presets）](#35-npc-预设npc-presets)
-- [4. 本地化配置](#4-本地化配置)
-- [5. 数值属性（part.stats）](#5-数值属性partstats)
-- [6. 校验、调试与接口速查](#6-校验调试与接口速查)
+- [核心概念](#核心概念)
+- [安装启用与按键设置](#安装启用与按键设置)
+- [快速上手：5 分钟跑通最小示例](#快速上手5-分钟跑通最小示例)
+- [从零打造一把自定义改装武器](#从零打造一把自定义改装武器)
+  - [1. 规划目录与 filelist.xml](#1-规划目录与-filelistxml)
+  - [2. 编写武器与配件的物品 XML](#2-编写武器与配件的物品-xml)
+  - [3. 定义武器与多级装配树](#3-定义武器与多级装配树)
+  - [4. 贴图裁切、坐标与锚点编辑器](#4-贴图裁切坐标与锚点编辑器)
+  - [5. 复用默认值、挂点模板与高级规则](#5-复用默认值挂点模板与高级规则)
+  - [6. 添加本地化文本](#6-添加本地化文本)
+  - [7. 游戏内验证清单](#7-游戏内验证清单)
+- [专题参考](#专题参考)
+  - [多文件配置与跨包引用](#多文件配置与跨包引用)
+  - [快拆槽、真实容器与 GunsmithData](#快拆槽真实容器与-gunsmithdata)
+  - [枪口偏移、火焰粒子与下挂武器](#枪口偏移火焰粒子与下挂武器)
+  - [工作台限制与加工台配方](#工作台限制与加工台配方)
+  - [NPC 预设](#npc-预设)
+  - [本地化查找顺序](#本地化查找顺序)
+  - [属性修正（Stats）](#属性修正stats)
+  - [XML 元素与属性速查](#xml-元素与属性速查)
+- [存档、联机与排错](#存档联机与排错)
+- [工程与构建](#工程与构建)
 
 ---
 
-## 核心概念速览
+## 核心概念
 
-### 配置层级关系
+整个配置体系只有四个核心元素：
 
 ```text
-Package（你的模组包，隔离归属与依赖）
- └─ Platform（共享画布尺寸、根槽与路径显示名）
-     └─ Weapon（绑定 XML 武器 identifier、默认根部件与 Quick Slot 容器槽）
-         └─ Part（贴图、属性、真实/虚拟物品）
-             └─ Mount（子挂点，继续挂载下级 Part，可选暴露为 Quick Slot）
+Weapon（武器本体：画布、枪身贴图、容器快拆槽、顶层挂点）
+  └── Mount（挂点：定义 id、坐标 anchor、接受的标签 accepts，可选必填 required / 快拆 quick）
+        └── Part（部件：提供标签 tags，默认绑定同名游戏物品，可带贴图、属性与下一级 Mount）
 ```
 
-### 区分 4 种常见标识
-
-写配置时最容易混淆的四个概念：
-
-| 概念 | 出现位置 | 含义 | 示例 |
-| --- | --- | --- | --- |
-| **Lua Part ID** | `Config.parts.<id>`、`defaultPart`、`excludes` | Lua 中的部件配置键名 | `"my_suppressor"` |
-| **XML Identifier** | `<Item identifier="...">`、`part.item.identifier`、`Config.weapons.<id>` | Barotrauma 实际物品 ID | `"my_suppressor_item"` |
-| **Path（路径）** | `rootSlots[].path`、`mount.path`、NPC 预设 | 由根槽与各级挂点拼出的槽位路径 | `"receiver/barrel/muzzle"` |
-| **Quick Key** | `mount.quick.key`、`weapon.quickSlotBindings.<key>` | 把挂点映射到真实容器槽的稳定键 | `"muzzle"` |
-
-### 玩家操作与默认行为
-
-- **按 `F1`**：手持 Gunsmith 武器时打开完整改装 UI。
-- **按 `Shift+F1`**：武器配置了 Quick Slot 时打开快速改装 UI。
-- **真实物品部件（`item.identifier`）**：安装时从角色物品栏消耗对应 XML 物品，拆除或替换时返还（放不下则掉落）。
-- **虚拟部件（`item = { virtual = true }`）**：不消耗真实物品，适合默认结构件、不可掉落内部件或纯视觉件。
-
-### 推荐制作顺序
-
-1. 编写武器与部件的 XML，确认 Barotrauma 可正常加载。
-2. 给武器 XML 添加 `<GunsmithData />`。
-3. 新建 `platform`（先只放一个 `rootSlot`）。
-4. 编写根 `part` 与 `weapon.roots`，确保默认武器可正确显示。
-5. 使用内置工具 [`GunsmithAnchorEditor/index.html`](GunsmithAnchorEditor/index.html) 拾取 `visual.source`、`visual.attachPoint`、`roots[path].socket` 和 `mount.anchor`。
-6. 逐步为部件添加 `mounts` 与子配件（枪管、护木、枪托、瞄具等）。
-7. 需要快捷换装时，补充 `mount.quick` 与 `weapon.quickSlotBindings`。
-8. 进游戏执行控制台命令 `GunsmithFrameworkValidate`，再实测完整 UI 与 Quick UI。
+- **路径所见即所得**：从武器顶层挂点开始，用 `/` 逐级连接挂点 `id`（例如 `barrel/muzzle`）。改装界面、NPC 预设和存档共用同一条路径。
+- **单轨标签匹配**：`Mount.accepts` 与 `Part.tags` 只要有任意一个相同标签（区分大小写），且满足包引用权限，部件就能装入该挂点。
+- **默认同名绑定**：`<Part id="my_barrel" ... />` 默认绑定游戏物品 `identifier="my_barrel"`；只有绑定异名物品（`item="..."`）或虚拟件（`virtual="true"`）时才需要额外写属性。
+- **自动复用物品名**：真实部件在未写自定义名称时，会自动回退到物品的 `entityname.<物品ID>`，不需要把同一份名字在语言文件里抄两遍。
 
 ---
 
-## 1. 环境准备与快速开始
+## 安装启用与按键设置
 
-### 运行环境
+在游戏模组列表中启用：
+1. 游戏官方 C# 插件支持；
+2. **GunsmithFramework**；
+3. 至少一个提供改装武器的扩展包。
 
-- **游戏版本**：Barotrauma Unstable `1.15.x` + 插件版 LuaCs（需在 LuaCs 设置中启用 **C# 模组**）。
-  - 构建引用版本：Windows 为 `1.15.25`，Linux/macOS 为 `1.15.24`（详见 [`.Tools/Refs/README.md`](.Tools/Refs/README.md)）。
-- **加载顺序**：将 GunsmithFramework 作为独立模组启用；使用下方的延迟注册写法时，**不限制模组加载顺序**。
+联机时，客户端与服务端需使用相同版本的框架和扩展包。框架本身不向游戏添加武器。
 
-### 推荐目录结构
+| 操作 | 默认按键 | 生效条件 |
+| --- | --- | --- |
+| 打开完整改装界面 | **F1** | 手持已配置的武器；标记了 `requiresWorkbench="true"` 的武器需从加工台打开 |
+| 打开快拆界面 | **Shift + F1** | 当前装配树上存在已绑定的快拆挂点；否则按完整改装规则处理 |
+
+同时手持两把可改装武器时优先选择右手。可在游戏内的插件设置页面中选中 **GunsmithFramework** 重新录入按键（快拆只需录入主键，`Shift` 由框架自动检测，按 `Esc` 取消）。
+
+[ConfigClient.xml](ConfigClient.xml) 提供默认键位；玩家修改后的键位保存在存档目录的 `ModData/GunsmithFramework/GunsmithFrameworkSettings.xml`，仅对本机生效。
+
+---
+
+## 快速上手：5 分钟跑通最小示例
+
+最快的上手方式是把仓库中的 [Examples/ThirdPartyXml](Examples/ThirdPartyXml) 复制到 `LocalMods` 目录下（与 `GunsmithFramework` 平级），在游戏里启用 **Gunsmith XML Example**。它直接复用原版步枪和瞄具，无需自备贴图。
 
 ```text
-MyGunsmithMod/
-├── ModConfig.xml
-├── filelist.xml
-├── Items/
-│   ├── Weapons.xml
-│   └── Parts.xml
-├── text/
-│   └── English.xml
-└── Lua/
-    ├── Autorun/
-    │   └── init.lua
-    └── Scripts/MyGunsmithMod/
-        ├── Config.lua
-        └── Config/
-            ├── Platforms/ExamplePlatform.lua
-            ├── Parts/ExampleParts.lua
-            └── Weapons/ExampleWeapon.lua
+LocalMods/
+├── GunsmithFramework/
+└── ThirdPartyXml/
+    ├── filelist.xml
+    ├── Items.xml
+    ├── Gunsmith.xml
+    └── English.xml
 ```
 
-### 最小可运行示例
+### 1. 注册清单（`filelist.xml`）
 
-这个示例仅包含一个 `receiver` 根部件，完成后即可被框架识别、合成贴图、打开改装 UI 并保存状态。
-
-#### 第一步：配置模组清单与入口
-
-**`ModConfig.xml`**
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
-<ModConfig>
-  <Lua File="%ModDir%/Lua/Autorun/init.lua" IsAutorun="true" />
-</ModConfig>
-```
-
-**`filelist.xml`**
-```xml
-<?xml version="1.0" encoding="utf-8"?>
-<contentpackage name="My Gunsmith Mod" modversion="1.0.0" corepackage="False" gameversion="1.12.7.0">
-  <Item file="%ModDir%/Items/Weapons.xml" />
-  <Item file="%ModDir%/Items/Parts.xml" />
-  <Text file="%ModDir%/text/English.xml" />
+<contentpackage name="Gunsmith XML Example" modversion="1.0.0" corepackage="False" gameversion="1.15.40.2">
+  <Dependency identifier="GunsmithFramework" names="GunsmithFramework" ids="3827696145" order="Above" />
+  <Item file="%ModDir%/Items.xml" />
+  <Text file="%ModDir%/English.xml" />
+  <GunsmithConfig file="%ModDir%/Gunsmith.xml" />
 </contentpackage>
 ```
 
-**`Lua/Autorun/init.lua`**（同时支持直接注册与延迟注册）
-```lua
-local package = {
-    modDir = ...,
-    id = "my_gunsmith_mod",
-    name = "My Gunsmith Mod",
-    entry = "Lua/Scripts/MyGunsmithMod/Config.lua",
-    localizationFiles = { "text/English.xml" }
-}
+> 依赖中的 `order="Above"` 必须保留，确保游戏在解析你的 `<GunsmithConfig />` 前已加载框架注册的内容类型。
 
-GunsmithFramework = GunsmithFramework or {}
-if GunsmithFramework.RegisterPackage then
-    GunsmithFramework.RegisterPackage(package)
-else
-    GunsmithFramework.PendingPackages = GunsmithFramework.PendingPackages or {}
-    table.insert(GunsmithFramework.PendingPackages, package)
-end
-```
+### 2. 给武器加上存档组件（`Items.xml`）
 
-**`Lua/Scripts/MyGunsmithMod/Config.lua`**
-```lua
-local package = GunsmithFramework.CurrentPackage()
-local configPath = package.modDir .. "/Lua/Scripts/MyGunsmithMod/Config"
-
-dofile(configPath .. "/Platforms/ExamplePlatform.lua")
-dofile(configPath .. "/Parts/ExampleParts.lua")
-dofile(configPath .. "/Weapons/ExampleWeapon.lua")
-```
-
-#### 第二步：声明 Platform、Part 与 Weapon
-
-**`Config/Platforms/ExamplePlatform.lua`**
-```lua
-local platforms = GunsmithFramework.Config.platforms
-
-platforms.my_platform = {
-    canvas = { w = 128, h = 64 },
-    rootSlots = {
-        { path = "receiver" }
-    },
-    pathNameKeys = {
-        receiver = "my.gunsmith.path.receiver"
-    }
-}
-```
-
-**`Config/Parts/ExampleParts.lua`**
-```lua
-local parts = GunsmithFramework.Config.parts
-
-parts.my_receiver = {
-    type = "receiver",
-    nameKey = "my.gunsmith.part.receiver",
-    provides = { "my_receiver" },
-    item = { virtual = true },
-    visual = {
-        texture = "%ModDir%/Items/my_receiver.png",
-        source = { x = 0, y = 0, w = 128, h = 64 },
-        attachPoint = { x = 64, y = 32 },
-        order = 0,
-        scale = 1.0
-    }
-}
-```
-
-**`Config/Weapons/ExampleWeapon.lua`**
-```lua
-local weapons = GunsmithFramework.Config.weapons
-
-weapons.my_rifle = {
-    platform = "my_platform",
-    roots = {
-        receiver = {
-            part = "my_receiver",
-            socket = { x = 64, y = 32 }
-        }
-    },
-    preview = { padding = 12, scale = 1.0, offset = { x = 0, y = 0 } },
-    inventory = { scale = 1.0, rotation = 0, padding = 0 },
-    world = { scale = 1.0, rotation = 0, padding = 0, offset = { x = 0, y = 0 } }
-}
-```
-
-#### 第三步：添加 XML 物品与文本
-
-**`Items/Weapons.xml`**（必须带有 `<GunsmithData />`）
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
 <Items>
-  <Item identifier="my_rifle" nameidentifier="entityname.my_rifle" category="Weapon" tags="weapon,gun,gunsmith">
-    <Sprite texture="%ModDir%/Items/my_receiver.png" sourcerect="0,0,128,64" depth="0.55" />
-    <Body width="128" height="32" />
-    <Holdable slots="RightHand,LeftHand" controlpose="true" holdpos="0,0" aimpos="0,0" />
-    <RangedWeapon barrelpos="64,32" />
-    <GunsmithData />
+  <Item identifier="gf_example_rifle" variantof="rifle">
+    <GunsmithData quickslotstart="2" />
   </Item>
 </Items>
 ```
 
-**`text/English.xml`**
+原版 `rifle` 的 0、1 号容器槽分别用于弹药与手电，附件槽从索引 `2` 开始，因此设置 `quickslotstart="2"`。
+
+### 3. 定义武器、挂点与部件（`Gunsmith.xml`）
+
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
-<infotexts language="English">
-  <entityname.my_rifle>My Rifle</entityname.my_rifle>
-  <my.gunsmith.path.receiver>Receiver</my.gunsmith.path.receiver>
-  <my.gunsmith.part.receiver>Example Receiver</my.gunsmith.part.receiver>
+<GunsmithConfig package="example">
+  <Weapon id="gf_example_rifle" canvas="200,55" rootSocket="100,14">
+    <Visual texture="Content/Items/Weapons/weapons_new.png" order="10"
+            source="254,2,200,55" attachPoint="100,14" />
+    <QuickSlot key="optic" slot="2" showWhenContained="scope" />
+    <Mount id="top" accepts="example_optic" anchor="-10,-14" quick="optic" />
+  </Weapon>
+
+  <Part id="example_scope" tags="example_optic" category="sight" item="scope">
+    <Stats Ergonomics="-3" RangedSpreadReduction="0.05" />
+  </Part>
+
+  <NpcPreset id="example_marksman" weapon="gf_example_rifle">
+    <Install path="top" part="example_scope" />
+  </NpcPreset>
+</GunsmithConfig>
+```
+
+### 4. 提供名称并验证（`English.xml`）
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<infotexts language="English" nowhitespace="false">
+  <entityname.gf_example_rifle>Gunsmith Example Rifle</entityname.gf_example_rifle>
+  <example.gunsmith.slot.top>Optic</example.gunsmith.slot.top>
+  <example.gunsmith.category.sight>Sights</example.gunsmith.category.sight>
 </infotexts>
 ```
 
-#### 第四步：游戏内验证
+这三条文本键是怎么拼出来的？对照上面的 `Gunsmith.xml` 一一对应就能看懂：
 
-进游戏后打开控制台运行：
+- **前缀 `example.gunsmith`**：来自 `<GunsmithConfig package="example">`。只要没写 `localizationPrefix`，框架默认用 `<package>.gunsmith` 当作前缀。
+- **`<entityname.gf_example_rifle>`**：Barotrauma 原版物品名，对应 `Items.xml` 里的 `identifier="gf_example_rifle"`。
+- **`<example.gunsmith.slot.top>`**：**`前缀 + .slot. + 挂点 id`**，对应 `<Mount id="top" ... />`，决定这个挂点在改装界面里叫什么。
+- **`<example.gunsmith.category.sight>`**：**`前缀 + .category. + 分类名`**，对应 `<Part ... category="sight" ... />`，决定这类配件在加工台枪匠分页里的分组标题。
+- **为什么没写瞄具名称？** 因为 `example_scope` 绑定了真实物品 `item="scope"`，框架会自动复用游戏已有的 `entityname.scope`。只有在想覆盖物品原名，或它是虚拟件（`virtual="true"`）时，才需要写 `<example.gunsmith.part.部件ID>`。
+
+进入游戏测试：
+1. 在控制台执行 `GunsmithFrameworkValidate`，确认 `0 errors` 且武器数不为 0。
+2. 生成 `gf_example_rifle` 和 `scope`，手持步枪按 **F1** 装上瞄具。
+3. 按 **Shift + F1** 检查快拆界面与武器容器第 2 槽是否同步。
+
+---
+
+## 从零打造一把自定义改装武器
+
+下面以一个虚构的扩展包 **`my_armory`** 和一把自定义卡宾枪 **`my_carbine`** 为例，完整演示如何做出一把支持换枪管、换护木、装消音器（带枪口偏移）、装瞄具（可快拆）、带双改装芯片槽的自定义武器。
+
+### 1. 规划目录与 `filelist.xml`
+
+当配件较多时，推荐按武器和部件拆成多个 XML 文件。**同一个 Mod 下，只需在一个入口文件写 `package="..."`（和可选的 `localizationPrefix`），其余文件写裸 `<GunsmithConfig>` 即可自动归入同一个包。**
 
 ```text
-GunsmithFrameworkValidate
+LocalMods/MyArmory/
+├── filelist.xml
+├── Items/
+│   ├── Carbine.xml          # 武器物品定义
+│   └── Parts.xml            # 部件物品与制造配方
+├── Gunsmith/
+│   ├── Carbine.xml          # 入口配置（声明 package）与武器装配树
+│   ├── Barrels.xml          # 枪管部件
+│   ├── Handguards.xml       # 护木部件与挂点模板
+│   └── Attachments.xml      # 枪口、瞄具、芯片等通用配件
+├── Sprites/
+│   ├── carbine_body.png
+│   ├── barrels.png
+│   ├── handguards.png
+│   └── attachments.png
+└── Texts/
+    ├── Chinese.xml
+    └── English.xml
 ```
 
-输出 `0 errors` 后，拿起 `my_rifle` 按 `F1` 即可打开完整改装 UI。
-
----
-
-## 2. 核心配置参考
-
-> [!TIP]
-> **本文档的 Lua 类型约定**：
-> - `point`：`{ x = 0, y = 0 }`（坐标点或偏移）
-> - `rect`：`{ x = 0, y = 0, w = 128, h = 64 }`（图片像素裁切区域）
-> - `string array`：`{ "a", "b" }`（**必须是连续数组**，不能写成键值表）
-> - `path`：`"receiver/barrel/muzzle"`（由 root slot 与各级 mount path 拼接）
-
-### 2.1 包级配置（`RegisterPackage`）
-
-`GunsmithFramework.RegisterPackage(package)` 接受一个配置表（或直接传字符串作为 `entry`）。若在 `Autorun` 执行时框架尚未加载，把同一个表放入 `GunsmithFramework.PendingPackages`，框架启动后会自动依次注册。
-
-```lua
-GunsmithFramework.RegisterPackage({
-    modDir = ...,
-    id = "my_pack",
-    name = "My Pack",
-    entry = "Lua/Scripts/MyPack/Config.lua",
-    localizationFiles = { "text/English.xml", "text/Chinese.xml" },
-    -- 可选：覆盖框架 UI 文案前缀，不写也能正常工作
-    -- localizationPrefix = "my.gunsmith",
-    -- 可选：显式引用其他包的配置
-    -- imports = { "shared_gunsmith_pack" },
-    weaponTags = { "my_gunsmith_weapon" },
-    partTags = { "my_gunsmith_part" },
-    override = false
-})
-```
-
-| 字段 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `entry` | string | **必填** | 相对 `modDir` 的 Lua 配置入口（可放在模组内任意路径）。 |
-| `modDir` | string | 从调用来源推断 | 模组根目录；Autorun 中通常写 `modDir = ...`。 |
-| `modPath` | string | 无 | `modDir` 的别名。 |
-| `id` | string | 从目录名推断 | 包唯一 ID，用于配置归属隔离和重复定义检测。 |
-| `name` | string | 从 filelist/目录推断 | 显示与日志用名称。 |
-| `localizationFiles` | string array | 从 filelist `<Text>` 推断 | 校验本地化 key 时读取的文本文件列表。 |
-| `localizationPrefix` | string | `id .. ".gunsmith"` 或自动推断 | 可选。覆盖此包的框架 UI 文案前缀（详见[第 4 节](#4-本地化配置)）。 |
-| `imports` | string array | `{}` | 可选。允许本包引用其他已注册包的 platform/part/weapon/preset。 |
-| `weaponTags` | string array | 从 XML tags 推断 | 注册为 Gunsmith 武器标签。 |
-| `partTags` | string array | 从 XML tags 推断 | 注入 Quick Slot 容器时允许放入的部件标签。 |
-| `override` | boolean | `false` | 为 `true` 时允许覆盖其他包同 ID 的 platform/weapon/part/preset。 |
-
-在配置入口中可通过 `GunsmithFramework.CurrentPackage()` 获取当前包信息（如 `package.modDir`）。
-
-#### Owner 隔离规则
-
-- 通过 `RegisterPackage` 加载的所有 platform、weapon、part、NPC preset 都会自动记录所属 package。
-- **默认禁止跨包引用**：weapon 的 `platform` / root part、`defaultPart`、NPC preset 以及 UI / Quick UI 候选项均按 owner 过滤。
-- 如需复用其他包的内容，声明 `imports = { "other_package_id" }`（被引入的包必须已注册）。
-- `imports` 仅允许**引用**，不允许覆盖同名配置；覆盖必须显式设置 `override = true`。
-- 建议所有全局配置 ID 均带模组前缀（如 `my_mod_ar_platform`、`my_mod_receiver`），避免键名冲突。
-- **不要**绕过 `RegisterPackage` 直接写全局 `GunsmithFramework.Config`；校验器会将无 owner 的条目报为错误。
-
----
-
-### 2.2 Platform（枪械平台）
-
-Platform 定义一类武器共享的合成画布、根槽结构与路径显示名。
-
-```lua
-GunsmithFramework.Config.platforms.my_platform = {
-    canvas = { w = 512, h = 160 },
-    rootSlots = {
-        { path = "receiver", hidden = true }
-    },
-    requiredSlots = { "barrel", "stock" },
-    pathNameKeys = {
-        receiver = "my.gunsmith.path.receiver",
-        hidden_root = "my.gunsmith.path.hidden_root",
-        barrel = "my.gunsmith.path.barrel",
-        stock = "my.gunsmith.path.stock"
-    }
-}
-```
-
-| 字段 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `canvas.w` / `canvas.h` | number | 是 | 合成整枪贴图的画布宽高（像素）。 |
-| `rootSlots` | array | 是 | 根槽数组，必须写成 `{ { path = "receiver" } }`，不能写成键值表。 |
-| `rootSlots[].path` | string | 是 | 根槽路径段，**不能包含 `/`**。 |
-| `rootSlots[].hidden` | boolean | 否 | 设为 `true` 时隐藏该根槽，将其子挂点直接提升到 UI 根层显示。 |
-| `pathNameKeys` | table | 是 | 路径段到本地化 key 的映射；root path 与 requiredSlots 的每一段都需要对应 key。 |
-| `requiredSlots` | string array | 否 | 重要子槽列表。仅当**存在且仅存在一个 `hidden = true` 的根槽**时可用；路径写相对该 hidden root 的路径（不要包含 hidden root 自身）。 |
-| `localizationPrefix` | string | 否 | 可选。覆盖该 platform 的路径 UI 文案前缀，大多数模组可省略。 |
-
-> [!IMPORTANT]
-> **重要部件（禁射）规则**：
-> - `rootSlots` 中的根槽**天生就是重要槽**，无需也不应写 `required = true`。
-> - 重要部件（根槽或 `requiredSlots`）允许玩家拆空，但**只要有任意重要槽为空，主武器就无法开火**，尝试开火时会提示玩家。
-> - `requiredSlots` 必须是数组（如 `{ "barrel", "stock" }`），不能写成 `{ barrel = true }`；没有 hidden root 时不要写此字段。
-> - 若武器使用 `SwitchableRangedWeapon` 切换到下挂武器（索引 `1`），下挂武器仍可开火，重要部件限制仅作用于主武器。
-
----
-
-### 2.3 Weapon（武器）
-
-Weapon 配置的键名必须与 XML `<Item identifier="...">` 完全一致。
-
-```lua
-GunsmithFramework.Config.weapons.my_rifle = {
-    platform = "my_platform",
-    requiresWorkbench = false,
-    roots = {
-        receiver = {
-            part = "my_receiver",
-            socket = { x = 256, y = 80 }
-        }
-    },
-    preview = { padding = 12, scale = 1.0, offset = { x = 0, y = 0 } },
-    inventory = { scale = 0.8, rotation = 0, padding = 2 },
-    world = { scale = 1.0, rotation = 0, padding = 0, offset = { x = 0, y = 0 } },
-    quickSlotTags = { "my_gunsmith_part" },
-    quickSlotBindings = {
-        muzzle = {
-            slot = 1,
-            itemPosOffset = { x = 0, y = 0 },
-            rotation = 0
-        }
-    }
-}
-```
-
-| 字段 | 类型 | 必填 / 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `platform` | string | **必填** | 引用 `Config.platforms[platformId]`。 |
-| `roots` | table | **必填** | 必须为 platform 的每个 root slot 提供配置。 |
-| `roots[path].part` | string | **必填** | 默认 root part ID，该 part 的 `type` 必须等于 `path`。 |
-| `roots[path].socket` | point | **必填** | root part 在画布上的连接点 `{ x, y }`。 |
-| `requiresWorkbench` | boolean | 否（`false`） | 为 `true` 时，普通 `F1` 键无法打开完整改装 UI，需通过工作台打开；`Shift+F1` 的 Quick UI 仍可用。 |
-| `preview` | table | 否 | UI 预览渲染参数：`padding`（≥0，默认 `12`）、`scale`（>0，默认 `1.0`）、`offset`（默认 `{0,0}`）。 |
-| `inventory` | table | 否 | 物品栏图标参数：`scale`（>0，默认 `1.0`）、`rotation`（度，默认 `0`）、`padding`（≥0，默认 `0`）。 |
-| `world` | table | 否 | 世界贴图参数：`scale`（>0，默认 `1.0`）、`rotation`（度，默认 `0`）、`padding`（≥0，默认 `0`）、`offset`（默认 `{0,0}`）。 |
-| `quickSlotBindings` | table | 否 | 将挂点的 `mount.quick.key` 绑定到武器 `ItemContainer` 槽位（从 `0` 开始）。每个绑定含 `slot`（必填，≥0 整数）、`itemPosOffset`（可选）、`rotation`（可选，默认 `0`）。 |
-| `quickSlotTags` | string array | 否 | 覆盖动态注入 Quick Slot 的 containable tags；省略时沿用所属 package 的 `partTags`。 |
-| `localizationPrefix` | string | 否 | 可选。覆盖该 weapon 的完整/快速改装 UI 文案前缀。 |
-
-<details>
-<summary>兼容旧字段：<code>weapon.quickSlots</code>（不推荐新模组使用）</summary>
-
-`weapon.quickSlots` 仍可作为 fallback 被运行时读取，但不会经过同等严格的可达性校验，也不会从 `mount.quick` 自动推导锚点。新模组请统一使用 `mount.quick` + `weapon.quickSlotBindings`。
-
-旧格式参考（数组）：
-```lua
-quickSlots = {
-    {
-        key = "muzzle",
-        path = "receiver/barrel/muzzle",
-        slot = 1,
-        nameKey = "my.gunsmith.quick.muzzle",
-        anchor = { x = 120, y = 40 },
-        itemPosOffset = { x = 0, y = 0 },
-        showWhenContained = { "my_suppressor_item" },
-        rotation = 0
-    }
-}
-```
-
-</details>
-
----
-
-### 2.4 Part（部件）与 Mount（挂点）
-
-Part 描述所有可安装部件、默认结构件与附件。
-
-```lua
-GunsmithFramework.Config.parts.my_handguard = {
-    type = "handguard",
-    nameKey = "my.gunsmith.part.handguard",
-    uiOrder = 0,
-    provides = { "my_ar_handguard" },
-    excludes = { "my_conflicting_part" },
-    groups = { "my_mod:long_handguard" },
-    item = {
-        identifier = "my_handguard_item"
-    },
-    visual = {
-        texture = "%ModDir%/Items/my_parts.png",
-        source = { x = 0, y = 64, w = 160, h = 48 },
-        attachPoint = { x = 10, y = 24 },
-        order = 20,
-        scale = 1.0
-    },
-    stats = {
-        Ergonomics = 2,
-        RangedSpreadReduction = 0.05
-    },
-    mounts = {
-        {
-            path = "muzzle",
-            partType = "muzzle",
-            nameKey = "my.gunsmith.path.muzzle",
-            accepts = { "my_muzzle" },
-            defaultPart = "my_flash_hider",
-            anchor = { x = 150, y = 20 },
-            visualOrder = 30,
-            quick = {
-                key = "muzzle",
-                nameKey = "my.gunsmith.quick.muzzle",
-                showWhenContained = { "my_flash_hider_item", "my_suppressor_item" }
-            }
-        }
-    }
-}
-```
-
-#### Part 字段说明
-
-| 字段 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `type` | string | **是** | 部件类型。装在根槽时必须等于 root `path`；装在子挂点时必须等于 `mount.partType`（或未写时的 `mount.path`）。 |
-| `nameKey` | string | **是** | UI 显示名本地化 key。 |
-| `provides` | string array | **是** | 兼容性标签；必须与目标 mount 的 `accepts` 至少有一个交集。 |
-| `item.identifier` | string | 条件必填 | 真实 XML 物品 identifier。非默认部件必须提供 `item.identifier` 或 `item.virtual = true`。 |
-| `item.virtual` | boolean | 条件必填 | 为 `true` 表示无需真实物品。 |
-| `uiOrder` | number | 否（`0`） | 配件列表排序权重，越小越靠前；同权重按 part ID 排序；`[空]` 始终排在最前。 |
-| `excludes` | string array | 否 | 与指定 part ID 双向互斥（详见 [2.5](#25-配件互斥excludes-与-exclusivegroups)）。 |
-| `groups` | string array | 否 | 所属分类组；配合 `Config.exclusiveGroups` 实现组间互斥。 |
-| `visual` | table | 否 | 视觉图层配置。无 `visual` 的部件仍参与兼容、默认树与属性计算，但不绘制贴图。 |
-| `visual.texture` | string | `visual` 存在时必填 | 贴图路径，支持 `%ModDir%`。 |
-| `visual.source` | rect | `visual` 存在时必填 | `{ x, y, w, h }`，图片像素裁切区域。 |
-| `visual.attachPoint` | point | 与 `relativeOffset` 二选一 | `source` 内的连接点坐标。 |
-| `visual.relativeOffset` | point | 与 `attachPoint` 二选一 | 相对挂点锚点的绘制偏移。（旧字段 `visual.offset` 已废弃，请勿使用。） |
-| `visual.order` | number | 否（`0`） | 图层绘制顺序；会被目标 mount 的 `visualOrder` 覆盖。 |
-| `visual.scale` | number > 0 | 否（`1.0`） | 单个部件图层缩放。 |
-| `stats` | table | 否 | 属性修正表，值必须为 `number`（详见[第 5 节](#5-数值属性partstats)）。 |
-| `mounts` | array | 否 | 该部件安装后向下提供的子挂点数组。 |
-| `quickAttachmentTransform` | table | 否 | 高级选项，仅含 `muzzleOutletOffset`（详见 [3.3](#33-枪口出口偏移与粒子跟随)）。 |
-
-#### Mount 字段说明（`part.mounts` 必须是数组）
-
-| 字段 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `path` | string | **是** | 子路径段，自动拼接到父路径后（如 `receiver/handguard/optic_mount`）。 |
-| `accepts` | string array | **是** | 接受的 `provides` 标签列表。 |
-| `partType` | string | 否 | 要求子部件的 `type`；省略时默认等于 `path`。 |
-| `nameKey` | string | 否 | 子槽显示名本地化 key；省略时回退到 `platform.pathNameKeys[path]`。 |
-| `defaultPart` | string | 否 | 父部件安装时自动安装的默认子部件。 |
-| `emptyPart` | string | 否 | 选择 `[空]` 时在内部安装的虚拟占位部件，可继续提供下级挂点，且不会在 UI 中显示为第二个选项。 |
-| `anchor` | point | 否 | 子挂点坐标，**相对父部件的 `visual.attachPoint`**。 |
-| `visualOrder` | number | 否 | 覆盖安装在此挂点上的子部件 `visual.order`。 |
-| `quick` | table | 否 | 暴露为 Quick Slot：`key`（存在 `quick` 时必填，对应 `weapon.quickSlotBindings`）、`nameKey`（可选）、`showWhenContained`（可选，string array，仅当槽内为指定 XML item 时显示原生容器槽）。 |
-
-#### `defaultPart` 与 `emptyPart` 规则
-
-- 两者指定的 part 都必须存在，且满足该 mount 的 `partType` 与 `accepts`。
-- `emptyPart` 必须声明 `item = { virtual = true }`，且不能带 `item.identifier`。
-- `emptyPart` 在状态中会被视为“已安装”，因此表示可用空挂点时**不要**将该路径列入 `requiredSlots`。
-- 默认配件树最大深度为 **32**，不允许形成循环引用。
-
----
-
-### 2.5 配件互斥（`excludes` 与 `exclusiveGroups`）
-
-框架提供两种互斥方式，均在运行时按**双向互斥**处理，**无需反向重复声明**：
-
-1. **少量点对点冲突 → 使用 `part.excludes`**
-   ```lua
-   parts.my_long_handguard.excludes = { "my_short_barrel" }
-   ```
-2. **大量类别间冲突 → 使用 `part.groups` + `Config.exclusiveGroups`**
-   ```lua
-   parts.my_long_handguard.groups  = { "my_mod:long_handguard" }
-   parts.my_short_barrel.groups    = { "my_mod:short_barrel" }
-   parts.my_short_barrel_v2.groups = { "my_mod:short_barrel" }
-
-   GunsmithFramework.Config.exclusiveGroups["my_mod:short_barrel"] = {
-       "my_mod:long_handguard"
-   }
-   ```
-   - 同组配件之间**不会**互相冲突；只有两个配件所属的不同组在 `exclusiveGroups` 中声明了互斥关系时才会冲突。
-   - 单个配件可加入多个组；组名是全局字符串，请统一加模组前缀（如 `my_mod:short_barrel`）。
-
----
-
-### 2.6 贴图坐标、兼容性与存档限制
-
-#### 贴图坐标换算公式
-
-```text
-root draw offset  = root.socket - root.attachPoint * root.scale
-child anchor      = parent draw offset + (parent.attachPoint + mount.anchor) * parent.scale
-child draw offset = child anchor - child.attachPoint * child.scale
-```
-
-> 推荐使用 [`GunsmithAnchorEditor/index.html`](GunsmithAnchorEditor/index.html) 可视化对齐，避免手算出错。
-
-#### 兼容性校验顺序
-
-尝试将某个 `part` 安装到 `path` 时，框架依次校验：
-
-1. `part` ID 存在（且符合 owner / `imports` 权限）。
-2. `part.type` 等于该 `path` 期望的部件类型。
-3. 不与当前已安装的其他部件互斥（`excludes` / `exclusiveGroups`）。
-4. 若为根槽：不检查 `accepts`，仅检查 `type`。
-5. 若为子挂点：`mount.accepts` 必须存在，且与 `part.provides` 有交集。
-
-#### 存档长度上限
-
-- 武器保存状态的完整 JSON 上限为 **8192 字符**（含所有路径与部件 ID）。
-- 换件前框架会校验长度，超限时直接拒绝换件并保留原存档，不会截断 JSON。配件树较深时，建议使用简短的路径段与 ID。
-
----
-
-## 3. XML 接入与游戏内系统
-
-### 3.1 武器与部件 XML（`GunsmithData`）
-
-#### 武器 XML
-
-每个 Gunsmith 武器必须包含 `<GunsmithData />`：
+在 `filelist.xml` 中逐一登记：
 
 ```xml
-<Item identifier="my_rifle" tags="weapon,gun,gunsmith">
-  <Sprite texture="%ModDir%/Items/my_rifle_base.png" sourcerect="0,0,128,64" depth="0.55" />
-  <Body width="128" height="32" />
-  <Holdable slots="RightHand,LeftHand" />
-  <RangedWeapon />
-  <ItemContainer capacity="1" hideitems="true">
-    <Containable items="my_magazine" />
-  </ItemContainer>
-  <GunsmithData />
-</Item>
+<?xml version="1.0" encoding="utf-8"?>
+<contentpackage name="My Armory" modversion="1.0.0" corepackage="False" gameversion="1.15.40.2">
+  <Dependency identifier="GunsmithFramework" names="GunsmithFramework" ids="3827696145" order="Above" />
+
+  <Item file="%ModDir%/Items/Carbine.xml" />
+  <Item file="%ModDir%/Items/Parts.xml" />
+
+  <GunsmithConfig file="%ModDir%/Gunsmith/Carbine.xml" />
+  <GunsmithConfig file="%ModDir%/Gunsmith/Barrels.xml" />
+  <GunsmithConfig file="%ModDir%/Gunsmith/Handguards.xml" />
+  <GunsmithConfig file="%ModDir%/Gunsmith/Attachments.xml" />
+
+  <Text file="%ModDir%/Texts/Chinese.xml" />
+  <Text file="%ModDir%/Texts/English.xml" />
+</contentpackage>
 ```
 
-`<GunsmithData />` 可选属性：
+### 2. 编写武器与配件的物品 XML
 
-| 属性 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `savedstate` | string | `""` | 持久化状态 JSON，由框架自动读写，不建议手写。 |
-| `quickslotstart` | integer | 有 Quick Slot 时为 `1` | 动态注入 Quick Slot 子容器的起始槽位索引。 |
-| `quickslotmax` | integer | 从 Lua `quickSlotBindings` 推断 | 需注入到的最大槽位索引（未注册 Lua 绑定时可手动指定）。 |
-| `quickslotitems` | string | `""` | 注入 Quick Slot 的 `<Containable items="...">`。 |
-| `quickslottags` | string | Lua 注册的 quick slot tags | 注入 Quick Slot 的 `<Containable tags="...">`。 |
+#### 武器物品（`Items/Carbine.xml`）
 
-**动态 Quick Slot 容器注入规则**：
-
-- 若 Lua 绑定的最大 `slot` 超出武器 `ItemContainer` 现有容量，框架会自动追加隐藏 `SubContainer`（`capacity="1"`、`maxstacksize="1"`、`hide="true"`、`itempos="0,0"`、`setactive="true"`）。
-- 若 Quick Slot 范围内复用了你在 XML 中手写的 `SubContainer`，框架会为其启用 `setactive="true"` 并补充相同的配件 items/tags 规则，同时**保留**原有的位置、隐藏设置与 `StatusEffect`（使手电等组件可正常工作）。
-- 若武器自带弹匣槽，通常保留 slot `0` 给弹匣，Quick Slot 从 `1` 开始。
-
-#### 部件 XML
-
-真实部件只需编写普通 XML Item，其 `identifier` 必须与 `part.item.identifier` 一致（框架按 `identifier` 匹配，不按名称匹配）：
+武器仍是标准的 Barotrauma `<Item>`，只需额外做好三件事：
+1. 在 `<Item>` 下添加 `<GunsmithData quickslotstart="1" />`（本例中槽 `0` 留给弹匣，快拆槽从 `1` 开始）；
+2. `<ItemContainer>` 只需定义好原有弹匣槽，后续快拆槽由框架根据 `<QuickSlot>` 自动补齐容量与允许列表；
+3. 若希望开火火光跟随动态枪口，给对应的开火粒子 `<StatusEffect>` 加上 `statuseffecttags="Gunsmith_BarrelParticle"`。
 
 ```xml
-<Item identifier="my_suppressor_item" nameidentifier="entityname.my_suppressor_item" category="Weapon" tags="smallitem,my_gunsmith_part">
-  <Sprite texture="%ModDir%/Items/my_parts.png" sourcerect="0,128,64,24" depth="0.55" />
-  <Body width="64" height="24" />
-</Item>
-```
+<?xml version="1.0" encoding="utf-8"?>
+<Items>
+  <Item identifier="my_carbine" category="Weapon" tags="mediumitem,weapon,gun" scale="0.5">
+    <Sprite texture="%ModDir%/Sprites/carbine_body.png" sourcerect="0,0,160,64" depth="0.55" origin="0.5,0.5" />
+    <Body width="150" height="45" density="25" />
 
----
+    <Holdable slots="RightHand+LeftHand" controlpose="true" holdpos="40,-10" aimpos="55,2" handle1="-30,-10" handle2="25,5" />
 
-### 3.2 Quick Slot 完整指南
+    <RangedWeapon barrelpos="70,8" spread="8" unskilledspread="16" reload="0.12">
+      <StatusEffect type="OnUse" target="This" statuseffecttags="Gunsmith_BarrelParticle">
+        <ParticleEmitter particle="muzzleflash" particleamount="1" />
+        <ParticleEmitter particle="spark" particleamount="3" />
+      </StatusEffect>
+      <StatusEffect type="OnUse" target="Contained" targetslot="0">
+        <Use />
+      </StatusEffect>
+    </RangedWeapon>
 
-Quick Slot 将挂点与武器自身的真实 `ItemContainer` 槽位双向同步：
+    <ItemContainer capacity="1" maxstacksize="1" hideitems="true">
+      <Containable items="smgmagazine" />
+    </ItemContainer>
 
-```text
-part.mounts[].quick.key  ──(按 key 匹配)──▶  weapon.quickSlotBindings[key]  ──▶  武器 ItemContainer 槽位（0-based）
-```
-
-> [!IMPORTANT]
-> `quickSlotBindings` 的键是 **`quick.key`**，**不是**完整部件路径。完整路径由框架根据当前已安装部件树自动解析。
-
-#### 三步配置示例
-
-**1. 在提供挂点的父部件上声明 `mount.quick`**
-```lua
-parts.my_barrel = {
-    type = "barrel",
-    nameKey = "my.gunsmith.part.barrel",
-    provides = { "my_barrel" },
-    item = { virtual = true },
-    visual = {
-        texture = "%ModDir%/Items/my_parts.png",
-        source = { x = 0, y = 0, w = 160, h = 40 },
-        attachPoint = { x = 8, y = 20 }
-    },
-    mounts = {
-        {
-            path = "muzzle",        -- 决定路径段
-            partType = "muzzle",
-            nameKey = "my.gunsmith.path.muzzle",
-            accepts = { "my_muzzle" },
-            anchor = { x = 152, y = 20 },
-            quick = {
-                key = "muzzle",     -- 武器绑定用的稳定 key（可与 path 同名，但含义不同）
-                nameKey = "my.gunsmith.quick.muzzle",
-                showWhenContained = { "my_suppressor_item" } -- 可选：仅控制原生槽何时显示，不影响兼容性
-            }
-        }
-    }
-}
-```
-
-**2. 在武器上绑定真实容器槽位**
-```lua
-weapons.my_rifle.quickSlotTags = { "my_gunsmith_part" }
-weapons.my_rifle.quickSlotBindings = {
-    muzzle = {
-        slot = 1,                           -- 必填，非负整数；同一武器下不可重复
-        itemPosOffset = { x = 0, y = 0 },   -- 可选，相对 mount anchor 的显示偏移
-        rotation = 0                        -- 可选，显示旋转角度
-    }
-}
-```
-
-**3. 确保配件 Part 与 XML 物品能互相匹配**
-- `part.type` == `mount.partType`（或 `mount.path`）
-- `part.provides` 与 `mount.accepts` 有交集
-- `part.item.identifier` == XML `<Item identifier="...">`
-- XML Item 带有 `weapon.quickSlotTags` 或所属包 `partTags` 允许的 tag
-
-<details>
-<summary>进阶示例：多层嵌套路径的 Quick Slot（如 <code>receiver/stock_mount/stock</code>）</summary>
-
-```lua
-parts.my_receiver.mounts = {
-    {
-        path = "stock_mount",
-        accepts = { "my_buffer_tube" },
-        defaultPart = "my_buffer_tube",
-        anchor = { x = -60, y = 0 }
-    }
-}
-
-parts.my_buffer_tube = {
-    type = "stock_mount",
-    provides = { "my_buffer_tube" },
-    item = { virtual = true },
-    mounts = {
-        {
-            path = "stock",
-            accepts = { "my_stock" },
-            anchor = { x = -16, y = 0 },
-            quick = { key = "stock" }   -- 写在最终提供 stock 挂点的父部件上
-        }
-    }
-}
-
-weapons.my_rifle.quickSlotBindings = {
-    stock = { slot = 2 }                -- 仍写 quick.key，不要写完整路径
-}
-```
-
-要点：
-- 如果有多个可替换的 buffer tube 都希望支持快速换枪托，每个 buffer tube 都需要提供带相同 `quick.key = "stock"` 的 `stock` mount。
-- 运行时仅为**当前已安装部件树中实际存在**的 Quick mount 生成槽位。
-
-</details>
-
-#### 运行时行为与常见校验报错
-
-- **双向同步**：在 Quick UI 安装时，框架会从背包取对应物品放入对应槽位；玩家直接把物品拖进该槽位时，框架会反向同步配件选中状态；替换时旧物品返还背包（满则掉落）。
-- **常见报错排查**：
-  - `does not match a quick mount reachable from this weapon`：没有可达的 mount 声明该 `quick.key`（检查拼写、父链可达性、跨包权限）。
-  - `.slot duplicates slot N`：两个绑定共用了同一个槽位号。
-  - `.slot must be a non-negative integer`：`slot` 必须是 `0, 1, 2...` 非负整数。
-  - Quick UI 中看不到某嵌套挂点：确认当前已安装的父部件确实声明了 `quick`（路径存在 ≠ 声明了 `quick`）。
-  - 能显示但装不上真实物品：检查 `part.item.identifier`、XML identifier、XML tag 以及 `type`/`provides` 兼容性。
-
----
-
-### 3.3 枪口出口偏移与粒子跟随
-
-如果枪口附件（消音器、制退器）或下挂武器改变了实际枪口位置，想让枪口火光/火花等粒子自动跟随当前枪口，按下面两步配合使用。
-
-> [!NOTE]
-> **普通部件不需要此字段**：瞄具、握把、只改外观的护木/枪托均无需配置 `quickAttachmentTransform`，常规贴图对齐仍只看 `visual.attachPoint` 和 `mount.anchor`。
-
-#### 1. Lua：在配件上声明 `muzzleOutletOffset`
-
-```lua
-parts.my_suppressor = {
-    type = "muzzle",
-    nameKey = "my.gunsmith.part.suppressor",
-    provides = { "my_muzzle" },
-    item = { identifier = "my_suppressor_item" },
-    visual = {
-        texture = "%ModDir%/Items/my_parts.png",
-        source = { x = 0, y = 48, w = 64, h = 24 },
-        attachPoint = { x = 4, y = 12 }
-    },
-    quickAttachmentTransform = {
-        -- 单位为 Gunsmith canvas 像素（x 向右，y 向下），相对该 Quick Slot 的 anchor 偏移
-        muzzleOutletOffset = { x = 60, y = 0 }
-    }
-}
-```
-
-- 目前仅识别两个 `quick.key`：
-  - **`muzzle`**：主枪口（注册为 `primary` barrel rule）。
-  - **`lower_rail`**：专为 **Vanilla-Components-Expanded (VCE)** 下挂武器准备的兼容路径（仅在所装部件声明了 `muzzleOutletOffset` 时注册；不使用 VCE 时普通下导轨附件无需使用该 key）。
-- 省略此字段等价于 `{ x = 0, y = 0 }`（无额外偏移）。
-
-#### 2. XML：给粒子 `StatusEffect` 添加 tag
-
-```xml
-<RangedWeapon barrelpos="0,0">
-  <StatusEffect type="OnUse" target="This" statuseffecttags="Gunsmith_BarrelParticle">
-    <ParticleEmitter particle="muzzleflash" particleamount="1" />
-    <ParticleEmitter particle="spark" particleamount="3" />
-  </StatusEffect>
-</RangedWeapon>
-```
-
-**注意事项**：
-- 只有带 `statuseffecttags="Gunsmith_BarrelParticle"` 的 `StatusEffect` 会被改写生成位置，且必须挂在带 `RangedWeapon` 的武器上，否则报错。
-- 未注册 barrel transform 时自动回退到 XML `RangedWeapon.BarrelPos`；使用 VCE 时，projectile selector `0` 映射 `primary`，`1` 映射 `lower_rail`（下挂未声明偏移时自动回退主枪口）。
-- 请勿再为不同枪口手写多套固定 `barrelpos` / `Distance` 来手动偏移粒子。
-- **适用**：枪口火光（flash）、火花（spark）等需要跟随枪口的粒子。**不适用**：音效、爆炸、抛壳以及不依赖 `StatusEffect` 世界坐标的自定义逻辑。
-
----
-
-### 3.4 工作台专用改装与 Fabricator 配方过滤
-
-#### 工作台专用改装（`requiresWorkbench = true`）
-
-- 加工台默认接受**所有** Gunsmith 武器；设置 `requiresWorkbench = true` 仅限制离开工作台后的**完整改装 UI（`F1` 键）**，不影响工作台接收武器，也不影响 `Shift+F1` 快速改装。
-- **客户端私有虚拟枪械槽**：
-  - 玩家将背包中的枪拖入枪械槽后，仅当前客户端保存引用并筛选配方；点击独立“打开”按钮才进入完整改装页。
-  - 枪械**不会**离开玩家背包或进入加工台容器，其他玩家也不可见。
-  - 拖出槽外松手取消选择，拖回槽内保留，拖入另一把枪直接切换（不会移动或丢弃背包中的枪）。
-  - 改装请求仍由服务端校验枪械归属、工作台可用性与配置模式；制造队列沿用原版共享队列，造出的部件不会自动安装。
-
-#### Fabricator 配方过滤
-
-框架可在加工台左侧分类栏加入 **Gunsmith 分类按钮**：
-
-- **原版 `fabricator` 默认启用**。
-- **自定义加工台**只需在 `<Fabricator>` 上添加 `gunsmithframeworkbutton="true"`（无需额外手写 `ItemContainer`）：
-  ```xml
-  <Item identifier="my_gunsmith_fabricator" tags="my_gunsmith_fabricator" category="Machine">
-    <Sprite texture="%ModDir%/Items/my_fabricator.png" />
-    <Body width="160" height="96" />
-    <Fabricator canbeselected="true" gunsmithframeworkbutton="true" />
+    <!-- 槽 0 是弹匣，槽 1 起交给 Gunsmith 快拆管理 -->
+    <GunsmithData quickslotstart="1" />
   </Item>
-  ```
-- **仅过滤原版配方（不凭空生成）**：部件 XML 物品必须自带原版 `<Fabricate suitablefabricators="...">`，且物品 `identifier` 等于该枪理论上可安装的某个 `part.item.identifier`。
-  ```xml
-  <Item identifier="my_suppressor_item" nameidentifier="entityname.my_suppressor_item" category="Weapon" tags="smallitem,my_gunsmith_part">
-    <Sprite texture="%ModDir%/Items/my_parts.png" sourcerect="0,0,64,24" />
-    <Body width="64" height="24" />
-    <Fabricate suitablefabricators="my_gunsmith_fabricator" requiredtime="8">
+</Items>
+```
+
+#### 配件物品（`Items/Parts.xml`）
+
+普通配件只是普通 Barotrauma 物品，**不需要加 `<GunsmithData>`**。只要给配件写好 `<Fabricate>`，它就会在选枪后自动出现在加工台的枪匠分类里：
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<Items>
+  <Item identifier="my_barrel_short" category="Misc" tags="smallitem" scale="0.5">
+    <Sprite texture="%ModDir%/Sprites/barrels.png" sourcerect="0,0,90,18" depth="0.55" origin="0.5,0.5" />
+    <Body width="45" height="10" density="20" />
+    <Holdable slots="Any" />
+    <Fabricate suitablefabricators="fabricator" requiredtime="8">
       <RequiredItem identifier="steel" />
     </Fabricate>
   </Item>
+
+  <Item identifier="my_barrel_long" variantof="my_barrel_short" />
+  <Item identifier="my_handguard_short" variantof="my_barrel_short" />
+  <Item identifier="my_handguard_long" variantof="my_barrel_short" />
+  <Item identifier="my_suppressor" variantof="my_barrel_short" />
+  <Item identifier="my_red_dot" variantof="my_barrel_short" />
+  <Item identifier="my_chip_stability" variantof="my_barrel_short" />
+</Items>
+```
+
+### 3. 定义武器与多级装配树
+
+#### 武器入口（`Gunsmith/Carbine.xml`）
+
+`<Weapon>` 直接作为装配树根节点：
+- `canvas="320,120"` 定义合成整枪贴图的画布像素尺寸；
+- `rootSocket="120,60"` 定义枪身在画布上的锚点；
+- `<Visual>` 绘制固定枪身，`<Stats>` 可给枪身提供基础属性；
+- `<QuickSlot>` 集中声明这把武器的容器快拆槽；
+- `<Mount>` 定义顶层挂点，其中 `required="true"` 表示拆空后禁止开火。
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<GunsmithConfig package="my_armory" localizationPrefix="my_armory.gunsmith">
+  <!-- 短枪管装不下长护木：按标签双向互斥 -->
+  <Conflict a="carbine_barrel_short" b="carbine_handguard_long" />
+
+  <Weapon id="my_carbine" canvas="320,120" rootSocket="120,60">
+    <Visual texture="%ModDir%/Sprites/carbine_body.png" source="0,0,160,64" attachPoint="80,32" order="20" />
+    <Stats Ergonomics="50" />
+
+    <!-- 预览、背包图标与手持外观微调 -->
+    <Preview padding="8" />
+    <Inventory scale="0.45" rotation="45" padding="4" />
+    <World scale="1" offset="12,-4" />
+
+    <!-- 容器槽 1 绑定瞄具，槽 2 绑定枪口，槽 3 绑定侧导轨 -->
+    <QuickSlot key="optic" slot="1" showWhenContained="scope" />
+    <QuickSlot key="muzzle" slot="2" />
+    <QuickSlot key="side_rail" slot="3" />
+
+    <!-- 顶层挂点 -->
+    <Mount id="barrel" accepts="carbine_barrel" default="my_barrel_short" required="true" anchor="58,-4" />
+    <Mount id="handguard" accepts="carbine_handguard" default="my_handguard_short" anchor="58,-4" />
+    <Mount id="optic" accepts="carbine_optic" anchor="-8,-26" quick="optic" />
+    <Mount id="chip_a" accepts="weapon_chip" anchor="0,0" />
+    <Mount id="chip_b" accepts="weapon_chip" anchor="0,0" />
+  </Weapon>
+</GunsmithConfig>
+```
+
+> **如果机匣本身也要可更换？** 省略 `<Weapon>` 里的 `<Visual>`，把机匣改成普通挂点即可，例如 `<Mount id="receiver" accepts="carbine_receiver" default="my_receiver_std" required="true" anchor="0,0" />`。
+
+#### 多级子挂点：枪管 → 枪口（`Gunsmith/Barrels.xml`）
+
+枪管装在武器的 `barrel` 挂点上，自身又提供 `muzzle` 挂点，因此枪口完整路径天然就是 `barrel/muzzle`。拆掉枪管时，`barrel/muzzle` 会一并移除。
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<GunsmithConfig>
+  <Defaults tags="carbine_barrel" category="barrel">
+    <Visual texture="%ModDir%/Sprites/barrels.png" order="15" />
+  </Defaults>
+
+  <Part id="my_barrel_short" tags="carbine_barrel,carbine_barrel_short">
+    <Stats Ergonomics="10" RangedSpreadReduction="-0.05" />
+    <Visual source="0,0,90,18" attachPoint="4,9" />
+    <Mount id="muzzle" accepts="carbine_muzzle" anchor="86,0" quick="muzzle" />
+  </Part>
+
+  <Part id="my_barrel_long">
+    <Stats Ergonomics="-8" RangedSpreadReduction="0.12" />
+    <Visual source="0,24,130,18" attachPoint="4,9" />
+    <Mount id="muzzle" accepts="carbine_muzzle" anchor="126,0" quick="muzzle" />
+  </Part>
+</GunsmithConfig>
+```
+
+> 注意：`Defaults` 的 `tags` 会被部件上显式写的 `tags` 整体替换，因此 `my_barrel_short` 需要写全 `carbine_barrel,carbine_barrel_short`。
+
+#### 挂点模板与复用（`Gunsmith/Handguards.xml`）
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<GunsmithConfig>
+  <Defaults tags="carbine_handguard" category="handguard">
+    <Visual texture="%ModDir%/Sprites/handguards.png" order="25" />
+  </Defaults>
+
+  <!-- MountTemplate 在整个逻辑包内共享，其他 XML 文件也可以 UseMounts -->
+  <MountTemplate id="carbine_side_rail">
+    <Mount id="side_rail" accepts="rail_accessory" anchor="42,0" quick="side_rail" />
+  </MountTemplate>
+
+  <Part id="my_handguard_short">
+    <Stats Ergonomics="6" />
+    <Visual source="0,0,72,26" attachPoint="2,13" />
+    <UseMounts template="carbine_side_rail" />
+  </Part>
+
+  <Part id="my_handguard_long" tags="carbine_handguard,carbine_handguard_long">
+    <Stats Ergonomics="-4" WeaponsSkillBonus="10" />
+    <Visual source="0,32,108,26" attachPoint="2,13" />
+    <UseMounts template="carbine_side_rail" />
+  </Part>
+</GunsmithConfig>
+```
+
+#### 异名物品、枪口偏移与双槽唯一件（`Gunsmith/Attachments.xml`）
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<GunsmithConfig>
+  <!-- 枪口：muzzleOffset 把枪口火焰出口从挂点再向右移 32 像素 -->
+  <Part id="my_suppressor" tags="carbine_muzzle" category="muzzle" muzzleOffset="32,0">
+    <Stats Ergonomics="-10" SoundRangeMultiplier="-0.7" />
+    <Visual texture="%ModDir%/Sprites/attachments.png" source="0,0,40,14" attachPoint="2,7" order="18" />
+  </Part>
+
+  <!-- 瞄具：同名绑定 my_red_dot -->
+  <Part id="my_red_dot" tags="carbine_optic" category="optic">
+    <Stats RangedSpreadReduction="0.08" />
+    <Visual texture="%ModDir%/Sprites/attachments.png" source="0,20,34,20" attachPoint="17,18" order="30" />
+  </Part>
+
+  <!-- 复用原版瞄具：item="scope" 指定异名游戏物品 -->
+  <Part id="my_vanilla_scope" tags="carbine_optic" category="optic" item="scope">
+    <Stats Ergonomics="-4" RangedSpreadReduction="0.15" />
+    <Visual texture="Content/Items/Tools/tools.png" source="80,256,64,16" attachPoint="32,14" order="30" />
+  </Part>
+
+  <!-- 芯片：无 Visual（纯属性件），unique="true" 防止 chip_a 与 chip_b 同时装同一块芯片 -->
+  <Part id="my_chip_stability" tags="weapon_chip" category="chip" unique="true">
+    <Stats RangedSpreadReduction="0.1" />
+  </Part>
+</GunsmithConfig>
+```
+
+### 4. 贴图裁切、坐标与锚点编辑器
+
+所有坐标均使用画布像素坐标系：**向右为 +X，向下为 +Y**，二维点写作 `X,Y`（支持负数与小数），裁切框写作 `X,Y,宽,高`（四个整数，宽高必须大于 0）。
+
+#### 图层怎么对齐（3 步口算）
+
+以 `my_carbine` 装上 `my_red_dot` 为例（缩放均为 1）：
+1. **枪身图层左上角** = `rootSocket - attachPoint` = `(120, 60) - (80, 32)` = `(40, 28)`
+2. **`optic` 挂点坐标** = `rootSocket + anchor` = `(120, 60) + (-8, -26)` = `(112, 34)`
+3. **瞄具图层左上角** = `挂点坐标 - 瞄具 attachPoint` = `(112, 34) - (17, 18)` = `(95, 16)`
+
+- 若图层超出画布边缘会被裁切：增大 `Weapon.canvas` 并相应平移 `rootSocket` 留出边距。
+- 如不想用 `attachPoint`，可改写 `relativeOffset="X,Y"` 直接指定图层左上角相对锚点的偏移（两者二选一）。
+- 当父图层带 `scale` 时，子挂点 `anchor` 会先乘以父图层 `scale`；若父图层使用 `relativeOffset`，则从 `父锚点 + relativeOffset + anchor * scale` 计算。
+- `order` 越小越先绘制（位于底层），`Mount.order` 可按位置覆盖装入部件的图层顺序。
+
+#### 使用内置锚点编辑器
+
+不需要纯手算坐标：直接用浏览器打开 [GunsmithAnchorEditor/index.html](GunsmithAnchorEditor/index.html)，导入你的贴图或整个 Mod 目录，在画布上点选裁切框、`rootSocket`、`attachPoint` 和各级 `anchor`，即可导出对应格式的 `Weapon`、`Part`、`Mount` XML 片段。编辑器只读取本地文件，不会自动改写你的源文件。
+
+### 5. 复用默认值、挂点模板与高级规则
+
+- **文件级 `<Defaults>`**：每个文件最多一个，可为本文件内的 `<Part>` 提供默认 `tags`、`category`、`virtual`，以及已有 `<Visual>` 的 `texture`、`order`、`scale`。没有 `<Visual>` 的纯属性部件不会凭空长出图层。
+- **包级 `<MountTemplate>`**：在包内任意 XML 定义，通过 `<UseMounts template="模板ID" />` 在 `Weapon` 或 `Part` 中按位置展开。模板不可嵌套，展开后同级挂点 `id` 不能重复。
+- **拆空占位件 `empty`**：给挂点设置 `empty="my_empty_placeholder"`，指向一个兼容的虚拟件（`virtual="true"`）。玩家拆空该槽时会装入该占位件（常用于“拆掉后照门后，底座导轨仍需继续提供瞄具挂点”的场景）。注意占位件算作已安装，若希望拆空后禁止开火，请不要为该 `required="true"` 挂点配置 `empty`。
+- **互斥规则**：
+  - 同把武器禁止重复安装同一部件：`Part` 上写 `unique="true"`；
+  - 两个具体部件互斥：`Part` 上写 `excludes="partA,partB"`（只需单向声明，自动双向生效）；
+  - 两类标签互斥：在 `<GunsmithConfig>` 下写 `<Conflict a="tagA" b="tagB" />`（自动双向生效，作用于本包及导入本包的武器）。
+
+### 6. 添加本地化文本
+
+文本键的拼接规则很固定（本例入口文件写了 `localizationPrefix="my_armory.gunsmith"`，若省略则默认是 `<package>.gunsmith`）：
+- **物品名 / 真实部件名**：`entityname.<物品ID>`（真实部件会自动复用它，不用再写一份 `part.*`）；
+- **挂点名**：`<前缀>.slot.<Mount.id>`（对应改装界面里的槽位名）；
+- **加工台分组名**：`<前缀>.category.<Part.category>`（省略 `category` 时取 `Part.tags` 的第一项）；
+- **虚拟件或改名覆盖**：`<前缀>.part.<Part.id>`（或在 XML 上直接写 `nameKey="..."`）。
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<infotexts language="Simplified Chinese" nowhitespace="true">
+  <!-- 武器与配件物品名（游戏原版与枪匠部件列表共用） -->
+  <entityname.my_carbine>自定义卡宾枪</entityname.my_carbine>
+  <entityname.my_barrel_short>短枪管</entityname.my_barrel_short>
+  <entityname.my_barrel_long>长枪管</entityname.my_barrel_long>
+  <entityname.my_handguard_short>短护木</entityname.my_handguard_short>
+  <entityname.my_handguard_long>长护木</entityname.my_handguard_long>
+  <entityname.my_suppressor>消音器</entityname.my_suppressor>
+  <entityname.my_red_dot>红点瞄具</entityname.my_red_dot>
+  <entityname.my_chip_stability>稳定芯片</entityname.my_chip_stability>
+
+  <!-- 挂点名（格式：前缀.slot.挂点ID） -->
+  <my_armory.gunsmith.slot.barrel>枪管</my_armory.gunsmith.slot.barrel>
+  <my_armory.gunsmith.slot.handguard>护木</my_armory.gunsmith.slot.handguard>
+  <my_armory.gunsmith.slot.optic>瞄具位</my_armory.gunsmith.slot.optic>
+  <my_armory.gunsmith.slot.muzzle>枪口</my_armory.gunsmith.slot.muzzle>
+  <my_armory.gunsmith.slot.side_rail>侧导轨</my_armory.gunsmith.slot.side_rail>
+  <my_armory.gunsmith.slot.chip_a>芯片槽 A</my_armory.gunsmith.slot.chip_a>
+  <my_armory.gunsmith.slot.chip_b>芯片槽 B</my_armory.gunsmith.slot.chip_b>
+
+  <!-- 加工台枪匠分类名（格式：前缀.category.分类名） -->
+  <my_armory.gunsmith.category.barrel>枪管</my_armory.gunsmith.category.barrel>
+  <my_armory.gunsmith.category.handguard>护木</my_armory.gunsmith.category.handguard>
+  <my_armory.gunsmith.category.muzzle>枪口装置</my_armory.gunsmith.category.muzzle>
+  <my_armory.gunsmith.category.optic>光学瞄具</my_armory.gunsmith.category.optic>
+  <my_armory.gunsmith.category.chip>改装芯片</my_armory.gunsmith.category.chip>
+</infotexts>
+```
+
+### 7. 游戏内验证清单
+
+1. 启动游戏并开启你的扩展包，先检查控制台是否有 XML 载入错误。
+2. 执行 `GunsmithFrameworkValidate`，确认 `0 errors` 且识别到的武器数包含你的新枪。
+3. 生成武器与配件，逐项测试：
+   - **F1 完整改装**：检查顶层挂点、进入 `barrel` 查看子挂点 `muzzle`、拆下 `required="true"` 的枪管确认无法开火、测试短枪管与长护木互斥、测试双芯片槽 `unique="true"` 防重复；
+   - **Shift + F1 快拆**：确认瞄具/枪口与武器容器对应槽位实时同步；
+   - **加工台**：把枪拖入枪匠分类页，确认所有兼容配件都能按 `category` 分类显示；
+   - **重读存档**：执行 `GunsmithFrameworkDebugState`，保存重载后再核对一次外观与装配状态。
+
+---
+
+## 专题参考
+
+### 多文件配置与跨包引用
+
+- **同 Mod 自动归组**：同一 `ContentPackage` 下，只要任意一份文件写了 `package="my_armory"`，其他裸 `<GunsmithConfig>` 文件会自动归入该包（无论 `filelist.xml` 登记顺序）。如果整 Mod 都未写 `package`，框架自动将 Mod 名称转小写、非字母数字替换为 `_` 生成默认包名；建议对外共享的包显式指定稳定的 `package`。
+- **同包属性共享**：`localizationPrefix`、`imports`、`override` 属于逻辑包级，同包多份文件若重复声明必须保持一致，否则报错。
+- **跨包引用 `imports`**：默认只能使用同包部件。若本包武器需要兼容其他扩展包的部件，在包头写 `imports="other_optics,other_stocks"`（并在 `filelist.xml` 中声明对这些 Mod 的依赖）。导入权限以武器所在包为准，同时作用于候选部件、默认件、加工台配方和 NPC 预设。
+- **覆盖 `override="true"`**：跨包出现同名定义默认报错；仅补丁包应开启 `override="true"` 覆盖先加载的同名定义。
+- **命名约束**：`Weapon`、`Part`、`Mount`、`MountTemplate`、`NpcPreset` 的 `id` 不可包含 `| ; , : / ~ =`，且 `__empty` 为系统保留值。
+
+### 快拆槽、真实容器与 `GunsmithData`
+
+接通快拆只需两边对接：
+1. 挂点上写 `quick="optic"`（不同父件的挂点可以共用同一个 `quick` 键）；
+2. 武器下写 `<QuickSlot key="optic" slot="1" />`（槽号范围 `0..255`，同一武器内不可重复）。
+
+框架会从武器出发遍历所有可达的兼容分支，把能装进该快拆键的真实物品自动汇总并注册到对应容器槽的允许列表中，并自动扩充 `ItemContainer` 容量与隐藏子容器（保留原有槽位的位置和特效）。
+
+| `QuickSlot` 属性 | 说明 |
+| --- | --- |
+| `key` | 必填，与 `Mount.quick` 对应 |
+| `slot` | 必填，武器容器槽索引（`0..255`），建议从武器已有槽位之后连续编号 |
+| `itemPosOffset` | 可选，微调真实附件在容器中的显示偏移（`X,Y`） |
+| `rotation` | 可选，微调真实附件旋转角度（度） |
+| `showWhenContained` | 可选，逗号分隔的物品 identifier 列表；装入这些物品时显示该原生容器槽 |
+
+| `GunsmithData` 属性 | 默认值与行为 |
+| --- | --- |
+| `quickslotstart` | 有快拆绑定时默认 `1`。指定从哪个容器槽索引开始接管快拆子容器 |
+| `quickslotmax` | 已注册 `<QuickSlot>` 时自动取最大 `slot`；无注册绑定时才读取此属性 |
+| `quickslotitems` | 可选，手动指定所有快拆槽共用的物品 identifier 列表，优先于标签和自动推导 |
+| `quickslottags` | 可选，手动指定所有快拆槽共用的物品标签，优先于 `Weapon.quickSlotTags` 并覆盖自动推导 |
+| `savedstate` | 框架读写的装配状态 JSON，请勿手工填写初始装配（默认件应写在 `Mount.default`） |
+
+### 枪口偏移、火焰粒子与下挂武器
+
+| `Mount.quick` 键 | 行为 |
+| --- | --- |
+| `muzzle` | 注册为主枪口 `primary`。若已装部件声明了 `muzzleOffset="X,Y"`，出口在挂点基础上叠加该偏移；否则直接使用挂点坐标 |
+| `lower_rail` | 适配 Vanilla-Components-Expanded（VCE）下挂武器。仅当已装部件声明了 `muzzleOffset` 时注册下挂枪口，否则回退主枪口 |
+
+给武器 `RangedWeapon` 中需要跟随动态枪口的粒子效果加上 `statuseffecttags="Gunsmith_BarrelParticle"`，抛壳和音效留在独立 `StatusEffect` 中即可。保留原版 `barrelpos` 作为无动态枪口时的回退位置。
+
+### 工作台限制与加工台配方
+
+- **强制工作台改装**：在 `<Weapon>` 上写 `requiresWorkbench="true"`，完整改装只能从加工台进入（快拆仍可随时使用）。
+- **自定义加工台**：原版 `fabricator` 默认启用枪匠分类；自定义加工台在 `<Fabricator>` 组件上添加 `gunsmithframeworkbutton="true"` 即可启用：
+  ```xml
+  <Fabricator canbeselected="true" gunsmithframeworkbutton="true" />
   ```
-- **列表排序与展示**：
-  - 未选择枪械时不显示配方；选枪后从武器 root parts 递归扫描所有**理论上可安装**的配件（不因当前已装配件动态缩窄）。
-  - 默认按配件 `type` 分组（带组标题与分隔线，名称取 `pathNameKeys` / `path.<type>` / 框架类型名 / 原始 `type`），组内按名称排序。
-  - 搜索、“仅显示可用”与原版排序下拉框（名称/技能/价格）均可用；切回原版分类或关闭加工台后清除选择并恢复原版状态。
+- **配方筛选规则**：把枪拖入加工台枪匠分类的枪械槽后，框架沿该枪所有可达挂点收集真实配件物品，按 `Part.category` 分组展示（仅显示当前加工台有配方的物品；即使尚未安装中间导轨，也可提前制造后续配件）。
 
-> [!TIP]
-> **Gunsmith 分类页为空？优先查这 3 项**：
-> 1. 武器 XML 是否有 `<GunsmithData />`，且 Lua `Config.weapons[identifier]` 已注册。
-> 2. 目标 part 是否有 `item = { identifier = "..." }`，且对应 XML 物品真实存在。
-> 3. 该 XML 物品的 `<Fabricate suitablefabricators="...">` 是否包含当前加工台的 identifier。
+### NPC 预设
 
----
-
-### 3.5 NPC 预设（NPC Presets）
-
-#### 1. Lua 中定义预设 Profile
-
-```lua
-local profiles = GunsmithFramework.Config.npcPresets.profiles
-
-profiles.guard_rifle = {
-    weapon = "my_rifle",    -- 可选但推荐：限定武器 XML identifier，不匹配时忽略并警告
-    parts = {               -- path -> part id；未列出的路径保持默认
-        receiver = "my_receiver",
-        ["receiver/barrel"] = "my_barrel_short",
-        ["receiver/handguard"] = "my_handguard",
-        ["receiver/handguard/top_rail/optic_mount"] = "my_red_dot",
-        ["receiver/handguard/bottom_rail/grip_mount"] = "my_vertical_grip",
-        ["receiver/barrel/muzzle"] = "my_suppressor"
-    }
-}
-```
-
-#### 2. XML 中引用预设
+在 `<GunsmithConfig>` 下声明 `<NpcPreset>`：
 
 ```xml
-<Item identifier="my_rifle" gunsmithpreset="guard_rifle">
-  <Item identifier="my_magazine" />
-</Item>
+<NpcPreset id="carbine_specops" weapon="my_carbine">
+  <Install path="barrel" part="my_barrel_long" />
+  <Install path="barrel/muzzle" part="my_suppressor" />
+  <Install path="optic" part="my_red_dot" />
+  <Install path="handguard" part="__empty" />
+</NpcPreset>
 ```
 
-> [!WARNING]
-> **不要**在 NPC XML 里把瞄具、握把、枪口等 Quick Slot 配件手动塞进武器容器。把它们写在 Lua profile 的 `parts` 中，框架会自动为带有 `part.item.identifier` 的 Quick Slot 部件生成真实物品（若无 `item.identifier`，则仅生效视觉与属性）。
-
-**应用规则**：
-- 先构建默认配置，再批量应用 `parts`，**整套替换完成后**再做互斥检查（不会被即将替换掉的默认件阻挡）；无效路径或冲突部件会被修剪并输出警告。
-- 单机与服务端会保存应用后的预设；若武器已有非空 `SavedState`，不会覆盖。
-- 多人客户端以服务端下发的配件选择为准，不受容器物品网络到达顺序影响。
-
----
-
-## 4. 本地化配置
-
-框架校验以下 5 处本地化 key：
-
-1. `platform.pathNameKeys`
-2. `part.nameKey`
-3. `mount.nameKey`
-4. `mount.quick.nameKey`
-5. 可选 `localizationPrefix` 下的框架 UI / action / status / stat key
-
-### 推荐命名风格
-
-为模组使用统一前缀，在 `text/English.xml` 等文本文件中定义完整 key：
+在 NPC 装备 XML 的武器节点上引用：
 
 ```xml
-<infotexts language="English">
-  <!-- 槽位与部件名（在 Lua 的 pathNameKeys / nameKey 中填写完整 key） -->
-  <my.gunsmith.path.receiver>Receiver</my.gunsmith.path.receiver>
-  <my.gunsmith.path.barrel>Barrel</my.gunsmith.path.barrel>
-  <my.gunsmith.part.receiver>Receiver</my.gunsmith.part.receiver>
-  <my.gunsmith.part.suppressor>Suppressor</my.gunsmith.part.suppressor>
-  <my.gunsmith.quick.muzzle>Muzzle</my.gunsmith.quick.muzzle>
-</infotexts>
+<Item identifier="my_carbine" gunsmithpreset="carbine_specops" />
 ```
 
-### 关于可选字段 `localizationPrefix`
+- 预设在默认装配树基础上按路径从浅到深依次应用；
+- `part="__empty"` 表示明确拆空该槽（若挂点定义了 `empty`，则填入对应虚拟占位件）；
+- 只要预设中任一条路径/部件无效或触发互斥，整套预设会回滚到应用前状态；已有非空存档的武器自动跳过预设；
+- 快拆槽对应的真实物品由单机或服务端按需生成，**不要**同时在 NPC 武器容器内手动塞入同一个附件。
 
-- **绝大多数第三方模组不需要填写 `localizationPrefix`**。不写时，框架 UI 文案会自动使用推断的包前缀，找不到时回退到框架默认的 `gunsmith.framework.*`（或原始 key 文本）。
-- 它**只影响框架自带的 UI 文案**（标题、按钮、状态、属性名），**不会**自动给 `part.nameKey` 或 `pathNameKeys` 加前缀（这两者始终要写完整 key）。
-- **覆盖优先级**：
-  - Weapon UI：`weapon.localizationPrefix` → 所属 `package.localizationPrefix` → `gunsmith.framework`
-  - Platform 路径 UI：`platform.localizationPrefix` → 所属 `package.localizationPrefix`
+### 本地化查找顺序
+
+包的默认前缀为 `<package>.gunsmith`，可在 `<GunsmithConfig>`、`<Weapon>` 或 `<Part>` 上通过 `localizationPrefix` 覆盖。下表中的 `prefix` 表示最终生效的前缀：
+
+| 显示位置 | 查找顺序 |
+| --- | --- |
+| 部件名 | 显式 `Part.nameKey` → 已定义的 `prefix.part.<部件ID>` → 真实物品的 `entityname.<物品ID>`（虚拟件保留 `prefix.part.<部件ID>`） |
+| 挂点名 | 显式 `Mount.nameKey` → `prefix.slot.<挂点ID>` → `prefix.path.<挂点ID>`（均未定义时保留 `slot` 键） |
+| 快拆挂点名 | 显式 `Mount.quickNameKey` → 沿用普通挂点名 |
+| 加工台分类名 | `prefix.category.<分类>` → `prefix.slot.<分类>` → `prefix.path.<分类>`（均未定义时保留 `category` 键） |
+| 属性提示 | 先查武器或部件前缀下的 `prefix.stattypes.<属性名>`，再回退框架内置译文 |
+
+### 属性修正（`Stats`）
+
+`<Weapon>` 和 `<Part>` 均可包含一个 `<Stats />` 节点，将属性名与数值写成属性。属性名**区分大小写**，值必须为有限数值，未知属性名会导致配置校验失败。
+
+```xml
+<Stats Ergonomics="5" RangedSpreadReduction="0.1" WeaponsSkillBonus="10" />
+```
+
+| 属性类型 | 示例 | 写法 |
+| --- | --- | --- |
+| 框架自有属性 | `Ergonomics="5"` | 操控值（影响抬枪速度），支持正负值 |
+| 百分比类属性 | `RangedSpreadReduction="0.1"` | 写小数（`0.1` 表示 +10%），汇总后下限为 −100% |
+| 平值类属性 | `WeaponsSkillBonus="10"` | 直接写点数。包含所有 `SkillBonus` / `SkillOverride` 结尾属性及 `ExtraLevelGain`、`ExtraMissionCount`、`ExtraSpecialSalesCount`、`MaxAttachableCount`、`LockedTalents`、`InventoryExtraStackSize` |
 
 <details>
-<summary>查看自定义框架 UI 文案示例（声明 <code>localizationPrefix = "my.gunsmith"</code> 时）</summary>
-
-```xml
-<infotexts language="English">
-  <my.gunsmith.ui.title>Modify: {0}</my.gunsmith.ui.title>
-  <my.gunsmith.ui.quick_title>Quick Modify: {0}</my.gunsmith.ui.quick_title>
-  <my.gunsmith.ui.weapon_root>Weapon</my.gunsmith.ui.weapon_root>
-  <my.gunsmith.ui.empty_part>Empty</my.gunsmith.ui.empty_part>
-  <my.gunsmith.action.install>Install</my.gunsmith.action.install>
-  <my.gunsmith.action.remove>Remove</my.gunsmith.action.remove>
-  <my.gunsmith.stat.ergonomics>Ergonomics</my.gunsmith.stat.ergonomics>
-  <my.gunsmith.stat.none>No stat changes</my.gunsmith.stat.none>
-  <my.gunsmith.stattypes.RangedSpreadReduction>Spread Reduction</my.gunsmith.stattypes.RangedSpreadReduction>
-</infotexts>
-```
-
-</details>
-
----
-
-## 5. 数值属性（`part.stats`）
-
-`part.stats` 的值必须为 `number`（非数字报 `ERROR`，未知 key 报 `WARN` 且不生效）：
-
-```lua
-stats = {
-    Ergonomics = 3,
-    RangedSpreadReduction = 0.05,
-    WeaponsSkillBonus = 10
-}
-```
-
-### 生效与显示规则
-
-- **`Ergonomics`（操控值）**：GunsmithFramework 自有属性，影响瞄准抬枪速度并显示在 UI/物品提示中；支持负值，实际抬枪速度仍受最低速度限制。
-- **其他键（Barotrauma `StatTypes`）**：在角色持有该武器时叠加到角色身上。
-  - **百分比类属性**（大部分 `StatTypes`）：显示与生效下限均为 **`-100%`**（生效时先与角色原属性相加，再限制不低于 `-100%`，避免伤害等倍率变负）。
-  - **平值类属性**（技能 bonus/override 与少数计数型字段）：直接按平值显示与叠加，不受 `-100%` 限制。
-
-<details>
-<summary>展开查看完整支持的 Stats 键列表（共 82 项）</summary>
+<summary>展开查看完整支持的 Stats 键列表（共 84 项）</summary>
 
 #### 框架自有
 `Ergonomics`
 
 #### 战斗与武器
-`AttackMultiplier`, `TeamAttackMultiplier`, `RangedAttackSpeed`, `RangedAttackMultiplier`, `RangedSpreadReduction`, `MeleeAttackSpeed`, `MeleeAttackMultiplier`, `NaturalMeleeAttackMultiplier`, `DualWieldingPenaltyReduction`, `TurretAttackSpeed`, `TurretPowerCostReduction`, `TurretChargeSpeed`, `ExplosionRadiusMultiplier`, `ExplosionDamageMultiplier`, `BallastFloraDamageMultiplier`
+`AttackMultiplier`, `TeamAttackMultiplier`, `RangedAttackSpeed`, `RangedAttackMultiplier`, `RangedSpreadReduction`, `MeleeAttackSpeed`, `MeleeAttackMultiplier`, `NaturalMeleeAttackMultiplier`, `NaturalRangedAttackMultiplier`, `AimWobble`, `DualWieldingPenaltyReduction`, `TurretAttackSpeed`, `TurretPowerCostReduction`, `TurretChargeSpeed`, `ExplosionRadiusMultiplier`, `ExplosionDamageMultiplier`, `BallastFloraDamageMultiplier`
 
 #### 移动、生存与感知
 `MaximumHealthMultiplier`, `MovementSpeed`, `WalkingSpeed`, `SwimmingSpeed`, `PropulsionSpeed`, `FlowResistance`, `HoldBreathMultiplier`, `SoundRangeMultiplier`, `SightRangeMultiplier`, `BuffDurationMultiplier`, `DebuffDurationMultiplier`, `MedicalItemEffectivenessMultiplier`, `MedicalItemApplyingMultiplier`, `BuffItemApplyingMultiplier`, `PoisonMultiplier`, `CPRBoost`
@@ -949,38 +603,66 @@ stats = {
 
 </details>
 
+### XML 元素与属性速查
+
+| 元素 | 所属父级 | 必填属性 | 可选属性 | 允许子元素 |
+| --- | --- | --- | --- | --- |
+| `GunsmithConfig` | 根节点 | — | `package`, `localizationPrefix`, `imports`, `override` | `Defaults`, `MountTemplate`, `Conflict`, `Weapon`, `Part`, `NpcPreset` |
+| `Defaults` | `GunsmithConfig` | — | `tags`, `category`, `virtual` | `Visual`（仅 `texture`, `order`, `scale`） |
+| `MountTemplate` | `GunsmithConfig` | `id` | — | `Mount` |
+| `Conflict` | `GunsmithConfig` | `a`, `b` | — | — |
+| `Weapon` | `GunsmithConfig` | `id`, `canvas`, `rootSocket` | `requiresWorkbench`, `quickSlotTags`, `localizationPrefix` | `Visual`, `Stats`, `Preview`, `Inventory`, `World`, `QuickSlot`, `Mount`, `UseMounts` |
+| `QuickSlot` | `Weapon` | `key`, `slot` | `itemPosOffset`, `rotation`, `showWhenContained` | — |
+| `Preview` / `Inventory` / `World` | `Weapon` | — | `scale`, `rotation`, `padding`, `offset`（省略 `Preview` 默认 `padding="12"`，显式写 `<Preview />` 为 `0`） | — |
+| `Part` | `GunsmithConfig` | `id`, `tags`（可继承） | `category`, `item`, `virtual`, `unique`, `uiOrder`, `nameKey`, `excludes`, `muzzleOffset`, `localizationPrefix` | `Visual`, `Stats`, `Mount`, `UseMounts` |
+| `Mount` | `Weapon` / `Part` / `MountTemplate` | `id`, `accepts` | `default`, `empty`, `required`, `anchor`, `order`, `nameKey`, `quick`, `quickNameKey` | — |
+| `UseMounts` | `Weapon` / `Part` | `template` | — | — |
+| `Visual` | `Weapon` / `Part` | `texture`（可继承）, `source`, `attachPoint` 或 `relativeOffset` | `order`, `scale` | — |
+| `Stats` | `Weapon` / `Part` | — | 任意支持的 Stat 键值 | — |
+| `NpcPreset` | `GunsmithConfig` | `id` | `weapon` | `Install`（`path`, `part`） |
+
 ---
 
-## 6. 校验、调试与接口速查
+## 存档、联机与排错
 
-### 游戏内控制台命令
+武器的 `GunsmithData.savedstate` 使用 JSON 保存完整路径与部件 ID（显式拆空的默认件记为 `"__empty"`），单把武器状态上限为 **8192 字符**，装配树最大深度为 **32 层**。发布更新时请尽量保持已有部件 ID 与挂点路径稳定，避免影响已有存档。联机时由客户端发起换件请求，服务端校验并广播状态。
 
-框架启动后会自动延迟执行一次校验，开发过程中每次新增平台、武器或部件后建议手动执行：
+### 控制台命令
 
-| 命令 | 说明 |
+| 命令 | 用途 |
 | --- | --- |
-| `GunsmithFrameworkValidate` | 校验全部已注册配置，输出 `ERROR` / `WARN` 汇总。 |
-| `GunsmithFrameworkValidationSelfTest` | 构造一份故意错误的配置，用于确认校验器正常工作。 |
+| `GunsmithFrameworkValidate` | 校验全部已载入定义、默认装配树、快拆绑定、NPC 预设与存档长度，输出错误数与已载入武器数 |
+| `GunsmithFrameworkValidationSelfTest` | 自检配置解析器是否会拒绝非法定义（如同时写 `virtual="true"` 和 `item`） |
+| `GunsmithFrameworkDebugState` | 在客户端输出当前手持武器的存档、装配状态与渲染状态（联机时同步向服务端请求最新状态） |
 
-**结果判读**：
-- **`ERROR`**：配置不合法，对应功能可能完全不可用。
-- **`WARN`**：可继续运行，但存在缺失 XML prefab、本地化 key 或无 mount 接受的 `provides` 等问题。
-- **`0 errors`**：Schema 校验通过；仍需进游戏实测坐标、贴图、Quick Slot 与物品返还。
+> 先看载入日志，再看 `GunsmithFrameworkValidate` 报告的武器数。**若显示 0 把武器，即使 0 errors 也说明配置根本未成功载入。**
 
-### 作者接口速查
+### 常见问题排查
 
-```lua
--- 配置表（第三方模组主要使用这些表）
-GunsmithFramework.Config.platforms
-GunsmithFramework.Config.weapons
-GunsmithFramework.Config.parts
-GunsmithFramework.Config.exclusiveGroups
-GunsmithFramework.Config.npcPresets.profiles
+| 现象 | 排查顺序 |
+| --- | --- |
+| 游戏无法识别 `<GunsmithConfig>` | 确认已开启官方 C# 插件支持、已启用 GunsmithFramework、且 `filelist.xml` 中依赖带 `order="Above"` |
+| 整份配置未生效 | 检查控制台载入报错：`filelist.xml` 路径、同包多文件的包头属性冲突、重复 ID、未知属性或非法数值 |
+| 按 F1 打不开界面 | 核对武器物品 `identifier` 与 `Weapon.id` 一致；检查是否设置了 `requiresWorkbench="true"`；检查武器是否存在顶层挂点 |
+| 能打开但装不上部件 | 武器物品是否添加了 `<GunsmithData />`；背包中是否有对应物品；`Mount.accepts` 与 `Part.tags` 大小写是否一致；是否跨包未写 `imports`；是否触发 `unique` / `excludes` / `Conflict` |
+| 快拆打不开或槽位里放不进附件 | 检查 `Mount.quick` 与 `QuickSlot.key` 一致、提供该挂点的父件是否已安装、槽号是否冲突、`quickslotstart` 是否正确 |
+| 贴图缺失或错位 | 检查贴图路径与大小写、`source` 宽高是否大于 0、`rootSocket` / `anchor` / `attachPoint` 方向（右下为正）、画布尺寸是否裁切 |
+| 加工台枪匠分类为空 | 是否拖入了武器；部件是否为真实物品且具备该加工台的 `<Fabricate>` 配方；是否被搜索栏或可用性筛选隐藏 |
+| NPC 没装上预设配件 | 检查 `gunsmithpreset` 名称、`NpcPreset.weapon`、路径是否从顶层挂点写起、是否与已有存档冲突 |
 
--- 常用函数
-GunsmithFramework.RegisterPackage(package) -- 注册扩展包
-GunsmithFramework.CurrentPackage()         -- 在入口脚本中获取当前包信息
-GunsmithFramework.Apply(item)              -- 手动应用/刷新武器状态（高级用法）
-GunsmithFramework.Open(item)               -- 手动打开完整改装 UI（高级用法）
-GunsmithFramework.OpenQuick(item)          -- 手动打开快速改装 UI（高级用法）
+---
+
+## 工程与构建
+
+C# 插件解决方案位于 [.AssemblyCSharpSource/GunsmithFramework/GunsmithFramework.sln](.AssemblyCSharpSource/GunsmithFramework/GunsmithFramework.sln)，包含 Windows、Linux、Mac 三个平台的 Client 与 Server 共 6 个目标，依赖版本统一在 [Directory.Packages.props](.AssemblyCSharpSource/Directory.Packages.props) 管理。
+
+```powershell
+# 全平台构建（输出 DLL 到 bin/{Windows,Linux,Mac}/{Client,Server}）
+dotnet build .AssemblyCSharpSource/GunsmithFramework/GunsmithFramework.sln -c Release /p:UseSharedCompilation=false
+
+# 仅检查编译，不覆盖 bin/ 下运行时 DLL
+dotnet build .AssemblyCSharpSource/GunsmithFramework/GunsmithFramework.sln -c Release /p:UseSharedCompilation=false /p:SkipModDeploy=true
+
+# 运行全部单元测试
+dotnet test .UnitTests/GunsmithTest/GunsmithTest.sln -c Release /p:UseSharedCompilation=false
 ```

@@ -66,7 +66,7 @@ GunsmithFramework = {
     Packages = { test = { _importSet = {} } }
 }
 
-dofile("Lua/Scripts/Gunsmith/Core.lua")
+dofile(".UnitTests/Legacy/Core.lua")
 
 local Core = GunsmithFramework.Core
 local selection = { barrel = "short_barrel" }
@@ -94,7 +94,7 @@ local defaults = Core.BuildDefaultSelection(
 assert(defaults.barrel == "short_barrel")
 assert(defaults.handguard == nil)
 
-dofile("Lua/Scripts/Gunsmith/Validation.lua")
+dofile(".UnitTests/Legacy/Validation.lua")
 
 local validationOutput = {}
 local originalPrint = print

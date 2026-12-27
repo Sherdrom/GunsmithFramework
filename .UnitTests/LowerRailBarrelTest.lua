@@ -24,8 +24,8 @@ Hook = {
 }
 CLIENT = false
 SERVER = true
-dofile("Lua/Scripts/Gunsmith/Runtime.lua")
-dofile("Lua/Scripts/Gunsmith/Hooks.lua")
+dofile(".UnitTests/Legacy/Runtime.lua")
+dofile(".UnitTests/Legacy/Hooks.lua")
 GunsmithFramework.Hooks.Register()
 
 local hasBarrel = assert(hooks.GunsmithFrameworkHasLowerRailBarrel)

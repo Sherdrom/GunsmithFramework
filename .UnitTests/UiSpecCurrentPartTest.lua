@@ -38,7 +38,7 @@ GunsmithFramework = {
     }
 }
 
-dofile("Lua/Scripts/Gunsmith/UiSpec.lua")
+dofile(".UnitTests/Legacy/UiSpec.lua")
 
 local spec = GunsmithFramework.UiSpec.Build(
     {},

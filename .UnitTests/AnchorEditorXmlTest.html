@@ -1,0 +1,107 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Gunsmith Anchor Editor XML regression</title>
+<!-- Serve the repository root via localhost so the iframe is same-origin. -->
+<pre id="result">Running…</pre>
+<iframe id="editor" width="1280" height="800"></iframe>
+<script>
+const editor = document.querySelector("#editor");
+const result = document.querySelector("#result");
+const xml = `<GunsmithConfig package="example">
+  <Weapon id="rifle" canvas="320,180" rootSocket="100,60">
+    <Visual texture="%ModDir%/body.png" source="1,2,30,15" relativeOffset="-5,4" scale="2"/>
+    <QuickSlot key="optic" slot="2"/>
+    <UseMounts template="top"/>
+    <Mount id="grip" accepts="grip" default="grip" anchor="-35,-17"/>
+  </Weapon>
+  <Defaults><Visual texture="%ModDir%/a&amp;b.png"/></Defaults>
+  <MountTemplate id="top">
+    <Mount id="rail" accepts="rail" default="rail" anchor="3,-1"/>
+  </MountTemplate>
+  <Part id="rail" tags="rail" virtual="true">
+    <Mount id="top" accepts="scope" default="scope" empty="cap" anchor="7,0" order="4" quick="optic"/>
+  </Part>
+  <Part id="scope" tags="scope" category="sight">
+    <Stats Ergonomics="-2"/>
+    <Visual source="0,0,8,6" attachPoint="4,1" scale="0.5"/>
+  </Part>
+  <Part id="cap" tags="scope" virtual="true"/>
+  <Part id="grip" tags="grip"/>
+</GunsmithConfig>`;
+
+function check(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+editor.onload = async () => {
+  try {
+    const app = editor.contentWindow;
+    const field = id => app.document.getElementById(id);
+    const change = (id, value) => {
+      field(id).value = value;
+      field(id).dispatchEvent(new Event("change"));
+    };
+    const output = () => {
+      app.exportXml();
+      return new DOMParser().parseFromString("<Test>" + field("exportText").value + "</Test>", "application/xml");
+    };
+    const language = field("language").value;
+    const mode = key => app.document.querySelector(`[data-mode="${key}"]`);
+    check(field("modeLabel").textContent === mode("source").textContent, "initial mode matches button");
+    mode("root").click();
+    for (const lang of ["zh-CN", "en", "zh-CN"]) {
+      change("language", lang);
+      const label = lang === "en" ? "Pick rootSocket" : "取 rootSocket";
+      check(mode("root").textContent === label && field("modeLabel").textContent === label, "localized rootSocket mode");
+      const hint = app.document.querySelector(".mode-grid + .hint").textContent;
+      const legend = app.document.querySelector(".legend");
+      check([...legend.children].map(el => el.textContent).join() === "rootSocket,attachPoint,anchor", "legend");
+      check(["source", "attachPoint", "rootSocket", "anchor"].every(key => hint.includes(key)), "mode hint");
+      check(legend.scrollWidth <= legend.clientWidth, "legend overflow");
+      for (const axis of ["X", "Y"]) {
+        check(field("root" + axis).previousElementSibling.textContent === "rootSocket " + axis.toLowerCase(), "rootSocket axis");
+      }
+      check(field("parentIndex").options[0].textContent === (lang === "en" ? "No parent" : "无父级"), "parent label");
+    }
+    field("loadM4Example").click();
+    check(output().querySelector('Weapon[id="my_carbine"] > Mount[default="my_barrel"]'), "generic example");
+    await app.openConfigs([new File([xml], "test.xml")]);
+    app.selectPart(0);
+    const layouts = app.computeLayouts();
+    check(layouts[0].x === 95 && layouts[0].y === 64, "relativeOffset must not scale");
+    check(layouts[1].x === 101 && layouts[1].y === 62, "scaled parent anchor");
+    check(layouts[2].x === 106 && layouts[2].y === 61.5, "virtual parent and scaled attachPoint");
+    check(layouts[3].x === 25 && layouts[3].y === 30, "second top-level Mount");
+    const weapon = output().querySelector("Weapon");
+    check(weapon.getAttribute("canvas") === "320,180" && weapon.getAttribute("rootSocket") === "100,60", "weapon coordinates");
+    check(weapon.querySelector("UseMounts") && weapon.querySelector('QuickSlot[key="optic"][slot="2"]'), "template and quick slot");
+    change("anchorTarget", "0");
+    change("anchorX", "0");
+    change("language", "en");
+    check(field("exportXml").textContent === "Generate XML" && field("anchorX").value === "0", "English preserves zero");
+    check(output().querySelector("Mount").getAttribute("anchor") === "0,-1", "local template override");
+    change("position", "attachPoint");
+    check(app.computeLayouts()[0].x === 95 && !output().querySelector("Visual").hasAttribute("relativeOffset"), "exclusive positioning");
+    app.selectPart(2);
+    const scope = output();
+    check(scope.querySelector('Mount[id="top"][quick="optic"][order="4"][default="scope"][empty="cap"]'), "keep Mount attributes");
+    check(scope.querySelector('Part[tags="scope"][category="sight"] > Stats'), "keep tags, category and Stats");
+    check(!scope.querySelector("Visual").hasAttribute("texture"), "inherit texture from Defaults");
+    change("texture", '%ModDir%/a&"b.png');
+    check(output().querySelector("Visual").getAttribute("texture") === field("texture").value, "XML escaping");
+    change("language", "zh-CN");
+    check(field("exportXml").textContent === "生成 XML 片段", "Chinese");
+    change("language", language);
+    const before = app.selectedPart();
+    for (const invalid of ["<bad>", xml.replace("30,15", "0,15"), xml.replace('template="top"', 'template="missing"')]) {
+      let rejected = false;
+      try { await app.openConfigs([new File([invalid], "bad.xml")]); } catch { rejected = true; }
+      check(rejected && before === app.selectedPart(), "fail safely on invalid XML");
+    }
+    result.textContent = "PASS";
+  } catch (error) {
+    result.textContent = "FAIL " + error.stack;
+  }
+};
+editor.src = "../GunsmithAnchorEditor/index.html";
+</script>

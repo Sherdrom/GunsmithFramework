@@ -179,7 +179,7 @@ namespace GunsmithFramework
 
                     if (!layout.AnchorValid && warnedQuickAnchorPaths.Add(layout.Slot.Path))
                     {
-                        LuaCsSetup.PrintCsMessage($"[GunsmithFramework] Quick slot '{layout.Slot.Path}' has no resolved anchor; using fallback UI position.");
+                        DebugConsole.AddWarning($"[GunsmithFramework] Quick slot '{layout.Slot.Path}' has no resolved anchor; using fallback UI position.");
                     }
                 }
 

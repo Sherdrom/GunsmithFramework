@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<GunsmithConfig package="example">
+  <Weapon id="gf_example_rifle" canvas="200,55" rootSocket="100,14">
+    <Visual texture="Content/Items/Weapons/weapons_new.png" order="10"
+            source="254,2,200,55" attachPoint="100,14" />
+    <QuickSlot key="optic" slot="2" showWhenContained="scope" />
+    <Mount id="top" accepts="example_optic" anchor="-10,-14" quick="optic" />
+  </Weapon>
+
+  <Part id="example_scope" tags="example_optic" category="sight" item="scope">
+    <Stats Ergonomics="-3" RangedSpreadReduction="0.05" />
+  </Part>
+
+  <NpcPreset id="example_marksman" weapon="gf_example_rifle">
+    <Install path="top" part="example_scope" />
+  </NpcPreset>
+</GunsmithConfig>

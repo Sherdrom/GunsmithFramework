@@ -1,11 +1,11 @@
 GunsmithFramework = { Config = { parts = { first = { item = { identifier = "first_item" } } } } }
-dofile("Lua/Scripts/Gunsmith/Core.lua")
+dofile(".UnitTests/Legacy/Core.lua")
 local g = GunsmithFramework
 local c = g.Core
 c.IsValidPath = function() return true end
 c.IsPartCompatible = function() return true end
 c.ItemIdentifier = function(x) return x end
-dofile("Lua/Scripts/Gunsmith/QuickMod.lua")
+dofile(".UnitTests/Legacy/QuickMod.lua")
 assert(g.QuickMod.PartIdForItem({}, {}, "rail", "first_item", "owner") == "first")
 g.Config.parts.second = { item = { identifier = "second_item" } }
 local invalidated = 0
@@ -24,7 +24,7 @@ c.OwnerForWeapon = function() return "owner" end
 c.QuickSlotsForSelection = function() return {} end
 c.EncodePreview = function() return "" end
 c.FrameworkLocalizationKey = function(key) return key end
-dofile("Lua/Scripts/Gunsmith/QuickUiSpec.lua")
+dofile(".UnitTests/Legacy/QuickUiSpec.lua")
 local item, selection = {}, {}
 local before = g.QuickUiSpec.Build(item, selection, {})
 version = "after"

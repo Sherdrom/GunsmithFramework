@@ -21,6 +21,8 @@ Framework.Owners = Framework.Owners or {
     npcPresets = {}
 }
 
+Framework.Owners.exclusiveGroups = Framework.Owners.exclusiveGroups or {}
+
 local basePath = Framework.ScriptPath
     or (Framework.ModDir and (Framework.ModDir .. "/Lua/Scripts/Gunsmith"))
 
@@ -292,6 +294,9 @@ local function assignPackageOwners(package, before)
             claimPackageEntry("parts", key, value, before.parts[key], package)
         end
     end
+    for key, value in pairs(Framework.Config.exclusiveGroups) do
+        claimPackageEntry("exclusiveGroups", key, value, before.exclusiveGroups[key], package)
+    end
     local profiles = Framework.Config.npcPresets and Framework.Config.npcPresets.profiles or {}
     for key, value in pairs(profiles) do
         if before.npcPresets[key] == nil then
@@ -539,6 +544,7 @@ local function loadPackageEntry(package)
         platforms = snapshotEntries(Framework.Config.platforms),
         weapons = snapshotEntries(Framework.Config.weapons),
         parts = snapshotEntries(Framework.Config.parts),
+        exclusiveGroups = snapshotEntries(Framework.Config.exclusiveGroups),
         npcPresets = snapshotEntries(Framework.Config.npcPresets and Framework.Config.npcPresets.profiles or {})
     }
 
@@ -554,57 +560,37 @@ local function loadPackageEntry(package)
     inferPackageMetadata(package)
 end
 
+local function exportPackage(package)
+    if not Hook or not json then return end
+    local snapshot = {
+        id = package.id, imports = package.imports, override = package.override,
+        localizationPrefix = package.localizationPrefix, weaponTags = package.weaponTags,
+        partTags = package.partTags
+    }
+    for _, kind in ipairs({ "platforms", "weapons", "parts", "npcPresets", "exclusiveGroups" }) do
+        local source = kind == "npcPresets" and Framework.Config.npcPresets.profiles or Framework.Config[kind]
+        snapshot[kind] = {}
+        for id, owner in pairs(Framework.Owners[kind]) do
+            if owner == package.id then snapshot[kind][id] = source[id] end
+        end
+    end
+    Hook.Call("GunsmithFrameworkRegisterLegacyConfig", json.serialize(snapshot))
+end
+
 function Framework.RegisterPackage(package)
     package = ensurePackage(package, inferCallerModDir(3))
+    if #discoverFilelistFiles(package.modDir, "GunsmithConfig") > 0 then return end
     rememberPackage(package)
     loadPackageEntry(package)
-    if Framework.Core and Framework.Core.ClearConfigCaches then
-        Framework.Core.ClearConfigCaches()
-    end
-    if Framework.Hooks and Framework.Hooks.RefreshRegistrations then
-        Framework.Hooks.RefreshRegistrations()
-    end
+    exportPackage(package)
 end
 
-dofile(basePath .. "/Core.lua")
-dofile(basePath .. "/Stats.lua")
-dofile(basePath .. "/Validation.lua")
-dofile(basePath .. "/Persistence.lua")
-dofile(basePath .. "/Inventory.lua")
-dofile(basePath .. "/QuickMod.lua")
-dofile(basePath .. "/UiSpec.lua")
-dofile(basePath .. "/QuickUiSpec.lua")
-dofile(basePath .. "/Runtime.lua")
-dofile(basePath .. "/NpcPresets.lua")
-dofile(basePath .. "/Debug.lua")
-dofile(basePath .. "/Hooks.lua")
-
-local function runStartupValidation()
-    if Framework.Validation and Framework.Validation.Run then
-        Framework.Validation.Run(nil, "Startup")
-    end
+if Hook and Hook.Add then
+    Hook.Add("GunsmithFrameworkExportLegacyConfigs", "GunsmithFrameworkExportLegacyConfigs", function()
+        for _, id in ipairs(Framework.PackageOrder) do exportPackage(Framework.Packages[id]) end
+    end)
 end
 
-if Framework.Validation and Framework.Validation.RegisterCommands then
-    Framework.Validation.RegisterCommands()
-end
-
-if Framework.Debug and Framework.Debug.RegisterCommands then
-    Framework.Debug.RegisterCommands()
-end
-
-if Framework.Hooks and Framework.Hooks.Register then
-    Framework.Hooks.Register()
-end
-
-local pendingPackages = Framework.PendingPackages or {}
+local pending = Framework.PendingPackages or {}
 Framework.PendingPackages = nil
-for _, package in ipairs(pendingPackages) do
-    Framework.RegisterPackage(package)
-end
-
-if Timer and Timer.Wait then
-    Timer.Wait(runStartupValidation, 1000)
-else
-    runStartupValidation()
-end
+for _, package in ipairs(pending) do Framework.RegisterPackage(package) end

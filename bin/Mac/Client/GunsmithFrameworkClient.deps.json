@@ -1,0 +1,23 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v8.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v8.0": {
+      "GunsmithFrameworkClient/1.0.6": {
+        "runtime": {
+          "GunsmithFrameworkClient.dll": {}
+        }
+      }
+    }
+  },
+  "libraries": {
+    "GunsmithFrameworkClient/1.0.6": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

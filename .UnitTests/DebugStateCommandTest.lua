@@ -36,7 +36,7 @@ Hook = {
 Timer = { Wait = function(callback, delay) assert(delay == 250) callback() end }
 print = function(message) table.insert(messages, message) end
 
-dofile("Lua/Scripts/Gunsmith/Debug.lua")
+dofile(".UnitTests/Legacy/Debug.lua")
 GunsmithFramework.Debug.RegisterCommands()
 command()
 

@@ -35,8 +35,7 @@ public sealed class GunsmithLifecycleCleanupTests
         Item item = Uninitialized<Item>();
         Character character = Uninitialized<Character>();
 
-        SeedRegistry(typeof(GunsmithQuickSlotCapacityPatch), "MaxQuickSlotByItemIdentifier", "weapon");
-        SeedRegistry(typeof(GunsmithQuickSlotCapacityPatch), "QuickSlotTagsByItemIdentifier", "weapon");
+        SeedRegistry(typeof(GunsmithQuickSlotCapacityPatch), "RulesByItemIdentifier", "weapon");
         SeedRegistry(typeof(GunsmithQuickSlotCapacityPatch), "InjectedSlotsByItemIdentifier", "weapon");
         SeedRegistry(typeof(GunsmithQuickAttachmentBarrelTransforms), "RulesByItem", item);
         SeedRegistry(typeof(GunsmithQuickAttachmentBarrelTransforms), "ActiveRuleKeyByItem", item);
@@ -55,8 +54,7 @@ public sealed class GunsmithLifecycleCleanupTests
         GunsmithErgonomicsAimPatch.Reset();
         GunsmithNpcPresetPatch.Reset();
 
-        AssertRegistryEmpty(typeof(GunsmithQuickSlotCapacityPatch), "MaxQuickSlotByItemIdentifier");
-        AssertRegistryEmpty(typeof(GunsmithQuickSlotCapacityPatch), "QuickSlotTagsByItemIdentifier");
+        AssertRegistryEmpty(typeof(GunsmithQuickSlotCapacityPatch), "RulesByItemIdentifier");
         AssertRegistryEmpty(typeof(GunsmithQuickSlotCapacityPatch), "InjectedSlotsByItemIdentifier");
         AssertRegistryEmpty(typeof(GunsmithQuickAttachmentBarrelTransforms), "RulesByItem");
         AssertRegistryEmpty(typeof(GunsmithQuickAttachmentBarrelTransforms), "ActiveRuleKeyByItem");
@@ -92,13 +90,15 @@ public sealed class GunsmithLifecycleCleanupTests
     [Fact]
     public void SpawnerAndOptionalSelectorResetReleaseGenerationState()
     {
-        var pendingSpawns = (ConditionalWeakTable<Item, HashSet<string>>)GetStaticField(
+        var pendingSpawns = (ConditionalWeakTable<Item, HashSet<int>>)GetStaticField(
             typeof(GunsmithQuickPartItemSpawner),
             "PendingQuickPartSpawns")!;
         Item firstWeapon = Uninitialized<Item>();
         Item reloadedWeapon = Uninitialized<Item>();
-        Assert.True(pendingSpawns.GetOrCreateValue(firstWeapon).Add("2:part"));
-        Assert.True(pendingSpawns.GetOrCreateValue(reloadedWeapon).Add("2:part"));
+        Assert.True(pendingSpawns.GetOrCreateValue(firstWeapon).Add(2));
+        Assert.True(pendingSpawns.GetOrCreateValue(reloadedWeapon).Add(2));
+        Assert.True(GunsmithQuickPartItemSpawner.IsPending(firstWeapon, 2));
+        Assert.False(GunsmithQuickPartItemSpawner.IsPending(firstWeapon, 1));
         GunsmithQuickPartItemSpawner.BeginQuickSlotMutation = _ => { };
         GunsmithQuickPartItemSpawner.EndQuickSlotMutation = _ => { };
 
@@ -147,7 +147,7 @@ public sealed class GunsmithLifecycleCleanupTests
         {
             Signature = "seed"
         });
-        SeedRegistry(typeof(GunsmithQuickSlotCapacityPatch), "MaxQuickSlotByItemIdentifier", "weapon");
+        SeedRegistry(typeof(GunsmithQuickSlotCapacityPatch), "RulesByItemIdentifier", "weapon");
         GunsmithQuickPartItemSpawner.BeginQuickSlotMutation = _ => { };
         Type regularPackage = typeof(ContentPackage).Assembly.GetType("Barotrauma.RegularPackage", throwOnError: true)!;
         typeof(global::GunsmithFramework.GunsmithFramework).GetProperty(nameof(global::GunsmithFramework.GunsmithFramework.Package))!
@@ -159,7 +159,7 @@ public sealed class GunsmithLifecycleCleanupTests
 
         Assert.Null(global::GunsmithFramework.GunsmithFramework.Package);
         Assert.False(GunsmithRuntimeStates.TryGet(item, out _));
-        AssertRegistryEmpty(typeof(GunsmithQuickSlotCapacityPatch), "MaxQuickSlotByItemIdentifier");
+        AssertRegistryEmpty(typeof(GunsmithQuickSlotCapacityPatch), "RulesByItemIdentifier");
         Assert.Null(GunsmithQuickPartItemSpawner.BeginQuickSlotMutation);
     }
 

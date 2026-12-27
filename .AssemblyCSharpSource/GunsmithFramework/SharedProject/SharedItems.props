@@ -1,0 +1,30 @@
+<Project>
+  <Import Project="../BuildData.props" />
+  <Import Project="../References.props" />
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>$(ModName)</RootNamespace>
+    <AssemblyName>$(ModName)$(BuildTarget)</AssemblyName>
+    <Company>Sherdrom</Company>
+    <Version>1.0.6</Version>
+  </PropertyGroup>
+  <ImportGroup>
+    <Import Project="$(PlatformName)SharedProject.projitems" Label="Shared" />
+  </ImportGroup>
+  <ItemGroup>
+    <None Remove="*.csproj;*.props" />
+  </ItemGroup>
+  <Target Name="ReadGameVersion" BeforeTargets="GetAssemblyAttributes" DependsOnTargets="ResolveReferences">
+    <GetAssemblyIdentity AssemblyFiles="$(GameReference)">
+      <Output TaskParameter="Assemblies" ItemName="GameAssemblyIdentity" />
+    </GetAssemblyIdentity>
+    <ItemGroup>
+      <AssemblyMetadata Include="GameVersion" Value="@(GameAssemblyIdentity->'%(Version)')" />
+    </ItemGroup>
+  </Target>
+  <Target Name="CopyFiles" AfterTargets="Build" Condition="'$(SkipModDeploy)' != 'true'">
+    <Copy SourceFiles="$(TargetPath);$(TargetDir)$(TargetName).deps.json" DestinationFolder="$(PluginDeployDir)" />
+  </Target>
+</Project>

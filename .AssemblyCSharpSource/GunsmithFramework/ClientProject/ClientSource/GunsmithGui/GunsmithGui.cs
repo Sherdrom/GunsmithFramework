@@ -28,25 +28,25 @@ namespace GunsmithFramework
         private static GunsmithStats activeWeaponStats = GunsmithStats.Empty;
         private static bool activeQuickMode;
         private static bool pendingPartsRefresh;
+        private static bool pendingInventoryRefresh;
         private static QuickOverlayFrame? quickOverlayFrame;
         private static bool suppressQuickUninstallRelease;
         private static readonly HashSet<string> warnedQuickAnchorPaths = new(StringComparer.Ordinal);
         private static readonly Dictionary<string, Rectangle> partIconSourceCache = new(StringComparer.Ordinal);
 
         public static void OpenFromLua(Item item, string title, string slotSpec)
-            => OpenInternal(item, null, title, slotSpec, quickMode: false);
+            => OpenInternal(item, null, title, ParseSpec(slotSpec), quickMode: false);
 
         public static void OpenAtWorkbenchFromLua(Item item, Item workbench, string title, string slotSpec)
-            => OpenInternal(item, workbench, title, slotSpec, quickMode: false);
+            => OpenInternal(item, workbench, title, ParseSpec(slotSpec), quickMode: false);
 
         public static void OpenQuickFromLua(Item item, string title, string slotSpec)
-            => OpenInternal(item, null, title, slotSpec, quickMode: true);
+            => OpenInternal(item, null, title, ParseSpec(slotSpec), quickMode: true);
 
-        private static void OpenInternal(Item item, Item? workbench, string title, string slotSpec, bool quickMode)
+        internal static void OpenInternal(Item item, Item? workbench, string title, GunsmithGuiSpec spec, bool quickMode)
         {
             if (GUI.InputBlockingMenuOpen || item == null || item.Removed || workbench?.Removed == true) { return; }
 
-            GunsmithGuiSpec spec = ParseSpec(slotSpec);
             if (spec.Slots.Count == 0) { return; }
             activeLocalizationPrefix = LocalizationPrefixFromTitle(title);
 
@@ -108,22 +108,21 @@ namespace GunsmithFramework
             }
             catch (Exception ex)
             {
-                LuaCsSetup.PrintCsMessage($"[GunsmithFramework] Failed to add window to GUI update list: {ex.Message}");
+                DebugConsole.AddWarning($"[GunsmithFramework] Failed to add window to GUI update list: {ex.Message}");
             }
         }
 
         public static void RefreshPartsFromLua(Item item, string slotSpec)
-            => RefreshInternal(item, slotSpec, quickMode: false);
+            => RefreshInternal(item, ParseSpec(slotSpec), quickMode: false);
 
         public static void RefreshQuickFromLua(Item item, string slotSpec)
-            => RefreshInternal(item, slotSpec, quickMode: true);
+            => RefreshInternal(item, ParseSpec(slotSpec), quickMode: true);
 
-        private static void RefreshInternal(Item item, string slotSpec, bool quickMode)
+        internal static void RefreshInternal(Item item, GunsmithGuiSpec spec, bool quickMode)
         {
             if (item == null || item.Removed || activeWindow == null || !ReferenceEquals(activeItem, item)) { return; }
 
-            GunsmithGuiSpec spec = ParseSpec(slotSpec);
-            if (spec.Slots.Count == 0) { return; }
+            if (spec.Slots.Count == 0) { CloseWindow(); return; }
 
             activeQuickMode = quickMode;
             string previousPath = activeContext.CurrentPath;
@@ -252,7 +251,7 @@ namespace GunsmithFramework
                 {
                     if (activeItem != null && !activeItem.Removed)
                     {
-                        GunsmithApi.CallLuaHook("GunsmithFrameworkEnterPath", activeItem, activeContext.ParentPath);
+                        GunsmithRuntime.Enter(activeItem, activeContext.ParentPath);
                     }
                     return true;
                 }
@@ -366,7 +365,7 @@ namespace GunsmithFramework
             {
                 if (activeItem != null && !activeItem.Removed)
                 {
-                    GunsmithApi.CallLuaHook("GunsmithFrameworkEnterPath", activeItem, slot.Path);
+                    GunsmithRuntime.Enter(activeItem, slot.Path);
                 }
                 return true;
             };
@@ -615,38 +614,9 @@ namespace GunsmithFramework
             {
                 if (!installed && part.IsActionable && activeItem != null && !activeItem.Removed)
                 {
-                    if (activeWorkbench != null)
+                    if (Character.Controlled is { } actor)
                     {
-                        if (GameMain.Client != null && slot.QuickMeta.SlotIndex < 0)
-                        {
-                            GunsmithPartChangeClient.Submit(activeItem, activeWorkbench, slot.Path, part.Id);
-                        }
-                        else
-                        {
-                            GunsmithApi.CallLuaHook(
-                                "GunsmithFrameworkSetPartAtWorkbench",
-                                activeItem,
-                                activeWorkbench,
-                                Character.Controlled,
-                                slot.Path,
-                                part.Id);
-                        }
-                    }
-                    else if (activeQuickMode)
-                    {
-                        GunsmithApi.CallLuaHook("GunsmithFrameworkSetQuickPart", activeItem, slot.Path, part.Id);
-                    }
-                    else if (slot.QuickMeta.SlotIndex >= 0)
-                    {
-                        GunsmithApi.CallLuaHook("GunsmithFrameworkSetPart", activeItem, slot.Path, part.Id);
-                    }
-                    else if (GameMain.Client != null)
-                    {
-                        GunsmithPartChangeClient.Submit(activeItem, null, slot.Path, part.Id);
-                    }
-                    else
-                    {
-                        GunsmithApi.CallLuaHook("GunsmithFrameworkSetPart", activeItem, slot.Path, part.Id);
+                        GunsmithRuntime.Change(activeItem, actor, activeWorkbench, slot.Path, part.Id, activeQuickMode);
                     }
                 }
                 return true;
@@ -697,6 +667,7 @@ namespace GunsmithFramework
             activeWeaponStats = GunsmithStats.Empty;
             activeQuickMode = false;
             pendingPartsRefresh = false;
+            pendingInventoryRefresh = false;
             quickOverlayFrame = null;
             suppressQuickUninstallRelease = false;
             warnedQuickAnchorPaths.Clear();
@@ -727,6 +698,7 @@ namespace GunsmithFramework
             activeWeaponStats = GunsmithStats.Empty;
             activeQuickMode = false;
             pendingPartsRefresh = false;
+            pendingInventoryRefresh = false;
             quickOverlayFrame = null;
             suppressQuickUninstallRelease = false;
             warnedQuickAnchorPaths.Clear();
@@ -772,6 +744,39 @@ namespace GunsmithFramework
             return quickOverlayFrame.TryHandleDraggingRelease();
         }
 
+        [HarmonyPostfix, HarmonyPatch(typeof(Inventory), nameof(Inventory.NotifyItemComponentsOfChange))]
+        private static void OnInventoryChanged(Inventory __instance)
+        {
+            // Nested containers propagate this notification up to the character inventory.
+            if (activeWindow != null && !activeQuickMode && __instance.Owner is Character actor && actor == Character.Controlled)
+            {
+                pendingInventoryRefresh = true;
+            }
+        }
+
+        internal static void RefreshAvailability(IReadOnlySet<Identifier> available)
+        {
+            foreach (var slot in activeSlots)
+            {
+                bool changed = false;
+                for (int i = 0; i < slot.Parts.Count; i++)
+                {
+                    var part = slot.Parts[i];
+                    if (part.Status is not ("available" or "missing") || IsPartInstalled(slot, part) ||
+                        string.IsNullOrEmpty(part.ItemIdentifier)) { continue; }
+                    string status = available.Contains(part.ItemIdentifier.ToIdentifier()) ? "available" : "missing";
+                    if (status == part.Status) { continue; }
+                    slot.Parts[i] = part with { Status = status };
+                    changed = true;
+                }
+                if (changed && slot.Path == selectedSlot && !pendingPartsRefresh)
+                {
+                    RefreshPartList(slot);
+                    RefreshPartDetailPanel(slot);
+                }
+            }
+        }
+
         internal static void RefreshWindow()
         {
             if (activeWindow == null) { return; }
@@ -787,6 +792,11 @@ namespace GunsmithFramework
             }
             try
             {
+                if (pendingInventoryRefresh && !activeQuickMode && activeItem != null && Character.Controlled is { } actor)
+                {
+                    pendingInventoryRefresh = false;
+                    RefreshAvailability(GunsmithRuntime.AvailableParts(actor, activeItem));
+                }
                 // Rebuild before GUI.Update collects this frame's controls, not inside a click callback.
                 if (pendingPartsRefresh && !activeQuickMode)
                 {
@@ -798,7 +808,7 @@ namespace GunsmithFramework
             }
             catch (Exception ex)
             {
-                LuaCsSetup.PrintCsMessage($"[GunsmithFramework] Failed to refresh window: {ex.Message}");
+                DebugConsole.AddWarning($"[GunsmithFramework] Failed to refresh window: {ex.Message}");
                 CloseWindow();
             }
         }
